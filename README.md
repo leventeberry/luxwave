@@ -26,6 +26,7 @@
 - [Install](#install)
 - [Using LuxWave](#using-luxwave)
 - [Your device isn't supported?](#your-device-isnt-supported)
+  - [How device support works](#how-device-support-works)
 - [Getting help](#getting-help)
 - [Roadmap](#roadmap)
 - [Contributing](#contributing)
@@ -140,8 +141,20 @@ Enter them on the Strimer's page (see [docs/strimer-wireless.md](docs/strimer-wi
 
 Open LuxWave → pick the device under **Not supported yet** → **Request support**. You'll see exactly what is
 shared (USB IDs, names, HID descriptors — no serial numbers) before anything is sent.
-If you also run Windows, USB captures of the vendor app make support much faster: see
-[docs/WINDOWS-TODO.md](docs/WINDOWS-TODO.md).
+
+### How device support works
+
+LuxWave's developer can't own every device, so **the person who asks is the tester**:
+
+1. **Already supported by OpenRGB?** Then it works today — just install OpenRGB and LuxWave picks it up.
+2. **A close relative of a supported device?** It often needs only small changes. These ship marked
+   **experimental** until someone confirms they work.
+3. **Something new?** If you also have Windows, record what the vendor's app sends (about 15 minutes —
+   [docs/CAPTURING.md](docs/CAPTURING.md)) and attach it to your request. We decode it, send you a test
+   version, and you tell us what happens. A couple of rounds usually gets it working.
+
+Test drivers only ever send lighting commands — never firmware updates or writes to the device's memory —
+so trying one can't damage your hardware. Requests with the most 👍 get looked at first.
 
 ## Getting help
 

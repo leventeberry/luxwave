@@ -4,11 +4,38 @@ labels: [device-request]
 body:
   - type: markdown
     attributes:
-      value: "Tip: LuxWave fills this in for you — click the device under **Not supported yet** → **Request support**."
+      value: |
+        Easiest: in LuxWave, click the device under **Not supported yet** → **Request support** — it fills this in.
+        We don't own your device, so **you'll be the tester**. See [how device support works](https://github.com/leventeberry/luxwave#how-device-support-works).
   - type: textarea
     id: details
     attributes:
       label: Device details
-      description: USB ID, name, and what it lights up.
+      description: Paste the report from LuxWave, or the USB ID (`lsusb`), brand and model.
     validations:
       required: true
+  - type: input
+    id: lights
+    attributes:
+      label: What does it light up?
+      placeholder: e.g. 3 fans, a pump screen, a keyboard
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: Official app on Windows
+      placeholder: e.g. L-Connect 3, iCUE, Armoury Crate
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Can you help?
+      options:
+        - label: I checked that OpenRGB doesn't already support it
+        - label: I can record USB captures on Windows (docs/CAPTURING.md) — attach them below or later
+        - label: I'm happy to try test versions and report what happens
+  - type: textarea
+    id: captures
+    attributes:
+      label: Captures and notes
+      description: Drag a .zip of your captures here, plus anything else we should know.
