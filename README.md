@@ -29,6 +29,7 @@
 
 ## Contents
 
+- [Biggest wins](#biggest-wins)
 - [Features](#features)
 - [Screenshots](#screenshots)
 - [Fans & pump](#fans--pump)
@@ -44,6 +45,21 @@
 - [Contributing](#contributing)
 - [Support the project](#support-the-project)
 - [License](#license)
+
+## Biggest wins
+
+Things LuxWave does on Linux that, as far as we know, no other Linux tool does yet:
+
+| | What you get | Why it matters |
+|---|---|---|
+| 🖥️ **AIO LCD screen** | Live temperature themes, your own pictures, GIFs and video on the Lian Li Galahad II LCD's 480×480 screen — plus a theme studio to design your own | On Linux the screen otherwise just shows the logo |
+| 💧 **AIO pump control** | Pump speed curves, live pump RPM and **coolant temperature** for the Galahad II LCD | Your cooler is no longer stuck at whatever speed Windows left it on |
+| 🌈 **Wireless cable lighting** | 26 animated effects for the Lian Li Strimer Wireless | Other Linux tools only support the wired Strimer |
+| 🌀 **Fan curves that are safe** | Drag-to-shape temperature curves with live RPM — following CPU, GPU or coolant temperature — with speed floors, full speed above 90 °C and automatic hand-back to the motherboard | Other tools set a fixed speed; fan hubs keep their last speed forever, so safety matters |
+| ✨ **All in one app** | Lighting, fans, pump and screen for every device — native drivers plus 1,200+ OpenRGB devices, one look synced everywhere | One app instead of several tools and each brand's Windows-only software |
+
+Every native driver was built from USB captures of the vendor's software and tested on real hardware.
+Own something similar that isn't supported yet? See [how device support works](#how-device-support-works).
 
 ## Features
 
