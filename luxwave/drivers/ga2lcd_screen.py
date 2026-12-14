@@ -312,6 +312,7 @@ class ScreenPlayer:
             except (BrokenPipeError, OSError):
                 pass
             finally:
+                dash.close()
                 try:
                     proc.stdin.close()
                 except OSError:

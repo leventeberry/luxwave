@@ -175,6 +175,8 @@ class Renderer:
         self.rotation = rotation
         self.shown = {}
         self.images = {}
+        self.clips = {}        # animated assets (GIF / video) -> anim.Clip
+        self._used = set()
         self.boxes = {}        # element index -> (x, y, w, h) in design space, filled while drawing
 
     # values
@@ -216,7 +218,25 @@ class Renderer:
             return s.upper() if case == "upper" else s.lower() if case == "lower" else s
         return _PLACEHOLDER.sub(rep, text)
 
+    def close(self):
+        for c in self.clips.values():
+            c.close()
+        self.clips.clear()
+
     def _image(self, rel):
+        from .anim import Clip, is_animated
+        if is_animated(rel or ""):
+            try:
+                path = self.theme.asset(rel)
+            except ThemeError:
+                return None
+            clip = self.clips.get(path)
+            if clip is None or clip.dead:
+                if clip:
+                    clip.close()
+                clip = self.clips[path] = Clip(path)
+            self._used.add(path)
+            return clip.surface()
         if rel in self.images:
             return self.images[rel]
         import cairo
@@ -249,6 +269,7 @@ class Renderer:
             cr.translate(-size / 2, -size / 2)
         cr.scale(size / design, size / design)
         w = h = design
+        self._used = set()
 
         bg = d.get("background", {})
         cr.set_source_rgba(*self._color(bg.get("color"), default="#09090d"))
@@ -282,6 +303,8 @@ class Renderer:
             finally:
                 cr.restore()
         cr.restore()
+        for path in [p for p in self.clips if p not in self._used]:   # stop clips no longer shown
+            self.clips.pop(path).close()
 
     def _el_text(self, cr, el, values, t, alpha, i):
         import cairo
@@ -342,6 +365,8 @@ class Renderer:
         cr.set_source_rgba(tr[0], tr[1], tr[2], tr[3] * alpha)
         cr.arc(cx, cy, r, start, start + sweep)
         cr.stroke()
+        if el.get("show_value"):
+            self._gauge_readout(cr, el, v, cx, cy, r, alpha)
         if v is None:
             return
         frac = self._frac(el, v)
@@ -361,6 +386,33 @@ class Renderer:
             cr.new_path()
             cr.arc(tx, ty, th * 1.6, 0, 2 * math.pi)
             cr.fill()
+
+    UNITS = {"cpu.temp": "°", "gpu.temp": "°", "cpu.load": "%", "gpu.load": "%", "ram.used": "%"}
+    CAPTIONS = {"cpu.temp": "CPU", "gpu.temp": "GPU", "cpu.load": "CPU LOAD", "gpu.load": "GPU LOAD",
+                "ram.used": "MEMORY"}
+
+    def _gauge_readout(self, cr, el, v, cx, cy, r, alpha):
+        """The number (and a small caption) in the middle of a gauge."""
+        import cairo
+        key = el.get("value")
+        num = "--" if not isinstance(v, (int, float)) else f"{v:.0f}{self.UNITS.get(key, '')}"
+        cap = el.get("label", self.CAPTIONS.get(key, ""))
+        tc = self._color(el.get("text_color"), v, "#ffffff")
+        cr.select_font_face("sans-serif", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+        cr.set_font_size(r * 0.52)
+        e = cr.text_extents(num)
+        ny = cy + (e.height / 2 if not cap else e.height * 0.35)
+        cr.set_source_rgba(tc[0], tc[1], tc[2], tc[3] * alpha)
+        cr.move_to(cx - e.width / 2 - e.x_bearing, ny)
+        cr.show_text(num)
+        if cap:
+            cr.select_font_face("sans-serif", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+            cr.set_font_size(r * 0.17)
+            ce = cr.text_extents(cap)
+            cr.set_source_rgba(tc[0], tc[1], tc[2], tc[3] * alpha * 0.65)
+            cr.move_to(cx - ce.width / 2 - ce.x_bearing, ny + r * 0.32)
+            cr.show_text(cap)
+        cr.new_path()
 
     def _round_rect(self, cr, x, y, w, h):
         r = h / 2

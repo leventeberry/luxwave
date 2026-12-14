@@ -24,11 +24,14 @@ COLOR_MODES = [("accent", "Lighting color"), ("temperature", "Heat (cool → hot
 NEW = {
     "text": {"type": "text", "text": "Hello", "x": 240, "y": 240, "size": 32, "weight": "bold", "align": "center"},
     "gauge": {"type": "gauge", "value": "cpu.temp", "x": 240, "y": 240, "radius": 80, "thickness": 12,
-              "min": 20, "max": 100, "color": {"from": "accent", "to": "temperature"}, "glow": True},
+              "min": 20, "max": 100, "color": {"from": "accent", "to": "temperature"}, "glow": True,
+              "show_value": True},
     "bar": {"type": "bar", "value": "ram.used", "x": 90, "y": 400, "w": 300, "h": 10, "color": "accent"},
     "circle": {"type": "circle", "x": 240, "y": 240, "radius": 40, "color": "accent", "fill": True},
     "image": {"type": "image", "src": "", "x": 140, "y": 140, "w": 200, "h": 200, "fit": "contain"},
 }
+KIND_NAMES = {"text": "Text", "gauge": "Gauge", "bar": "Bar", "circle": "Circle",
+              "image": "Picture / GIF / video"}
 ICONS = {"text": "format-text-bold-symbolic", "gauge": "speedometer-symbolic", "bar": "view-continuous-symbolic",
          "circle": "media-record-symbolic", "image": "image-x-generic-symbolic"}
 
@@ -75,7 +78,7 @@ class Editor(Adw.Window):
         add = Gtk.MenuButton(label="Add element", css_classes=["suggested-action", "pill"])
         menu = Gio.Menu()
         for kind in NEW:
-            menu.append(kind.capitalize(), f"editor.add::{kind}")
+            menu.append(KIND_NAMES[kind], f"editor.add::{kind}")
         add.set_menu_model(menu)
         act = Gio.SimpleAction.new("add", GLib.VariantType.new("s"))
         act.connect("activate", lambda _a, v: self._add(v.get_string()))
@@ -83,6 +86,10 @@ class Editor(Adw.Window):
         grp.add_action(act)
         self.insert_action_group("editor", grp)
         left.append(add)
+        bgb = Gtk.Button(label="Background…", css_classes=["pill"],
+                         tooltip_text="Background color, picture, GIF or video")
+        bgb.connect("clicked", lambda *_: self._select(None))
+        left.append(bgb)
         self.layers = Gtk.ListBox(css_classes=["boxed-list"])
         self.layers.connect("row-selected", self._layer_selected)
         left.append(Gtk.ScrolledWindow(child=self.layers, vexpand=True))
@@ -302,7 +309,8 @@ class Editor(Adw.Window):
 
     def _switch(self, lb, el, key, title, default=False):
         row = Adw.SwitchRow(title=title, active=bool(el.get(key, default)))
-        row.connect("notify::active", lambda r, _p: (el.__setitem__(key, r.get_active()), self._changed()))
+        row.connect("notify::active", lambda r, _p: (el.__setitem__(key, r.get_active()), self._changed(),
+                                                       key == "show_value" and GLib.idle_add(self._show_props)))
         lb.append(row)
 
     def _choice(self, lb, el, key, title, options, default):
@@ -387,6 +395,19 @@ class Editor(Adw.Window):
                 self._spin(lb, el, "start", "Start angle", -360, 360, default=135)
                 self._spin(lb, el, "sweep", "Sweep", 10, 360, default=270)
                 self._switch(lb, el, "glow", "Glowing tip")
+                self._switch(lb, el, "show_value", "Show number in the middle")
+                if el.get("show_value"):
+                    cap = Adw.EntryRow(title="Caption (blank = automatic)", text=el.get("label", ""))
+
+                    def cap_changed(r):
+                        if r.get_text():
+                            el["label"] = r.get_text()
+                        else:
+                            el.pop("label", None)
+                        self._changed()
+                    cap.connect("changed", cap_changed)
+                    lb.append(cap)
+                    self._color(lb, el, "text_color", "Number color")
             else:
                 self._spin(lb, el, "w", "Width", 4, 480, default=200)
                 self._spin(lb, el, "h", "Height", 2, 200, default=10)
@@ -398,7 +419,7 @@ class Editor(Adw.Window):
             self._spin(lb, el, "thickness", "Line thickness", 1, 100, default=4)
             self._color(lb, el, "color", "Color", default="accent")
         elif t == "image":
-            row = Adw.ActionRow(title="Picture", subtitle=os.path.basename(el.get("src", "")) or "none")
+            row = Adw.ActionRow(title="Picture, GIF or video", subtitle=os.path.basename(el.get("src", "")) or "none")
             b = Gtk.Button(label="Choose…", valign=Gtk.Align.CENTER)
             b.connect("clicked", lambda *_: self._pick_image(el))
             row.add_suffix(b)
@@ -435,7 +456,7 @@ class Editor(Adw.Window):
         if "glow" in bg:
             self._spin(lb2, bg["glow"], "strength", "Glow strength", 0, 1, 0.01, 2, default=0.25)
             self._spin(lb2, bg["glow"], "speed", "Glow speed", 0, 3, 0.05, 2, default=0.25)
-        row = Adw.ActionRow(title="Background picture", subtitle=os.path.basename(bg.get("image", "")) or "none")
+        row = Adw.ActionRow(title="Picture, GIF or video", subtitle=os.path.basename(bg.get("image", "")) or "none")
         b = Gtk.Button(label="Choose…", valign=Gtk.Align.CENTER)
         b.connect("clicked", lambda *_: self._pick_image(bg, key="image"))
         row.add_suffix(b)
@@ -444,15 +465,17 @@ class Editor(Adw.Window):
             x.connect("clicked", lambda *_: (bg.pop("image", None), self._changed(), self._show_props()))
             row.add_suffix(x)
         lb2.append(row)
-        self.props.append(Gtk.Label(label="Click an element on the canvas to edit it. Drag to move.",
+        self.props.append(Gtk.Label(label="GIFs and videos loop on their own. Click an element on the "
+                                          "canvas to edit it, drag to move it.",
                                     wrap=True, xalign=0, css_classes=["dim-label"], margin_top=10))
 
     def _pick_image(self, el, key="src"):
-        filt = Gtk.FileFilter(name="Pictures")
+        filt = Gtk.FileFilter(name="Pictures, GIFs and videos")
         filt.add_mime_type("image/*")
+        filt.add_mime_type("video/*")
         filters = Gio.ListStore.new(Gtk.FileFilter)
         filters.append(filt)
-        dlg = Gtk.FileDialog(title="Choose a picture", filters=filters, default_filter=filt)
+        dlg = Gtk.FileDialog(title="Choose a picture, GIF or video", filters=filters, default_filter=filt)
 
         def done(d, res):
             try:
@@ -494,4 +517,5 @@ class Editor(Adw.Window):
         if self._save_timer:
             self._save()
         self.stats.stop()
+        self.renderer.close()
         return False

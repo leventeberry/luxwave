@@ -13,7 +13,7 @@ Either a folder or a `.lxtheme` file (a zip of that folder):
 my-theme/
   theme.json          required
   preview.png         optional, shown in the theme gallery (any size, square looks best)
-  assets/…            optional images (PNG/JPG/SVG) and fonts (TTF/OTF) used by theme.json
+  assets/…            optional images (PNG/JPG/SVG), animated GIFs, short videos (MP4/WebM/MOV) and fonts (TTF/OTF)
 ```
 
 Install: Luxwave → AIO screen → **Import theme…**, or copy the folder to `~/.config/luxwave/themes/`.
@@ -65,9 +65,9 @@ that value is missing — e.g. hide GPU gauge on machines without a GPU).
 | type | fields |
 |---|---|
 | `text` | `text`, `size`, `font` (family or `assets/…ttf`), `weight` (`normal`/`bold`), `color`, `align` (`left`/`center`/`right`) |
-| `gauge` | `value`, `min`, `max`, `radius`, `thickness`, `start` (deg, 0 = right, clockwise), `sweep` (deg), `track` (color), `color` (color, or `{"from": c1, "to": c2}` gradient), `glow` (true/false), `smoothing` (0–1) |
+| `gauge` | `value`, `min`, `max`, `radius`, `thickness`, `start` (deg, 0 = right, clockwise), `sweep` (deg), `track` (color), `color` (color, or `{"from": c1, "to": c2}` gradient), `glow` (true/false), `smoothing` (0–1), `show_value` (number in the middle), `label` (caption under it; default from `value`), `text_color` |
 | `bar` | `value`, `min`, `max`, `w`, `h`, `track`, `color`, `smoothing` |
-| `image` | `src` (`assets/…`), `w`, `h`, `fit` (`cover`/`contain`) |
+| `image` | `src` (`assets/…`; a GIF or video loops on its own), `w`, `h`, `fit` (`cover`/`contain`) |
 | `circle` | `radius`, `color`, `fill` (true) or `thickness` |
 
 ### Animation
@@ -75,4 +75,4 @@ Any element may have `"pulse": {"speed": 1.5, "amount": 0.15}` (opacity breathin
 glide toward new readings instead of jumping (0 = instant, 0.9 = very smooth; default 0.85).
 
 ## Planned (not in v1 yet)
-Video/GIF backgrounds, more value keys (fan/pump RPM, network, disk), per-element rotation/scaling animations.
+More value keys (fan/pump RPM, network, disk), per-element rotation/scaling animations.
