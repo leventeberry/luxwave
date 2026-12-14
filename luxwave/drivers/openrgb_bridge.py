@@ -210,6 +210,9 @@ class OpenRGBDevice(Device):
         data = mode.pack(comms._protocol_version)
         comms.send_header(self.dev.id, PacketType.RGBCONTROLLER_UPDATEMODE, len(data))
         comms.send_data(data)
+        # openrgb-python only sends colors if its *cached* mode takes them; we skipped its
+        # read-back, so update the cache ourselves or colors get silently dropped.
+        self.dev.active_mode = mode.id
         if color is not None:
             self.dev.set_color(color, fast=True)
 
