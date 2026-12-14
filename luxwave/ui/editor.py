@@ -7,12 +7,16 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from .. import engine  # noqa: E402
 from ..sensors import Stats  # noqa: E402
 from ..themes import Renderer, export_theme, flat_values, save_theme  # noqa: E402
+from ..themes import screens  # noqa: E402
+from .snap import snap  # noqa: E402
 from .util import copy_into, hex_rgba, pick_file, rgba_hex  # noqa: E402
+
+VIEW_DEFAULTS = {"show_grid": False, "snap_grid": False, "guides": True, "grid": 20}
 
 VALUES = [("cpu.temp", "CPU temperature"), ("cpu.load", "CPU load"), ("gpu.temp", "GPU temperature"),
           ("gpu.load", "GPU load"), ("ram.used", "Memory used")]
@@ -46,7 +50,11 @@ class Editor(Adw.Window):
         self.sel = None
         self._save_timer = 0
         self._drag_origin = None
+        self._guides = []
         self._building = False
+        self.view = dict(VIEW_DEFAULTS, **store.data.get("editor", {}))
+        self.screen = screens.get(screens.FOR_DRIVER.get(screen_id.split(":")[0], screens.DEFAULT))
+        self._px = None
 
         tv = Adw.ToolbarView()
         hb = Adw.HeaderBar()
@@ -59,6 +67,15 @@ class Editor(Adw.Window):
         exp = Gtk.Button(label="Export…", tooltip_text="Save a shareable .lxtheme file")
         exp.connect("clicked", lambda *_: self._export())
         hb.pack_end(exp)
+        hb.pack_end(self._view_menu())
+        names = [f"{s.name} · {s.inches}\" {s.shape} · {s.w}×{s.h}" for s in screens.SCREENS]
+        pick = Gtk.DropDown(model=Gtk.StringList.new(names), tooltip_text="Preview how the theme looks on other AIO screens")
+        pick.set_selected([s.id for s in screens.SCREENS].index(self.screen.id))
+        pick.connect("notify::selected", lambda d, _p: self._set_screen(screens.SCREENS[d.get_selected()]))
+        prev = Gtk.Box(spacing=6)
+        prev.append(Gtk.Label(label="Preview on", css_classes=["dim-label"]))
+        prev.append(pick)
+        hb.set_title_widget(prev)
         tv.add_top_bar(hb)
 
         body = Gtk.Box()
@@ -104,8 +121,12 @@ class Editor(Adw.Window):
         drag = Gtk.GestureDrag()
         drag.connect("drag-begin", self._drag_begin)
         drag.connect("drag-update", self._drag_update)
-        drag.connect("drag-end", lambda *_: self._schedule_save())
+        drag.connect("drag-end", self._drag_end)
         self.canvas.add_controller(drag)
+        self.canvas.set_focusable(True)
+        keys = Gtk.EventControllerKey()
+        keys.connect("key-pressed", self._key)
+        self.canvas.add_controller(keys)
         body.append(self.canvas)
 
         # properties
@@ -142,19 +163,69 @@ class Editor(Adw.Window):
     # ---------- canvas ----------
     def _geom(self, w, h):
         design = float(self.theme.data.get("size") or 480)
-        side = min(w, h) - 40
-        return (w - side) / 2, (h - side) / 2, side, side / design
+        _frame, (ox, oy, side) = screens.layout(self.screen, w, h)
+        return ox, oy, side, side / design
 
     def _draw(self, _a, cr, w, h):
+        import cairo
         ox, oy, side, k = self._geom(w, h)
+        (fx, fy, fw, fh), _sq = screens.layout(self.screen, w, h)
         cr.set_source_rgb(0.05, 0.05, 0.07)
         cr.paint()
+        # the screen itself: black where the square design doesn't reach (rectangular screens)
+        cr.set_source_rgb(0, 0, 0)
+        cr.rectangle(fx, fy, fw, fh)
+        cr.fill()
+        # draw at the screen's real pixel count, then scale up: low-res screens look as blocky as they are
+        px = min(self.screen.w, self.screen.h)
+        if self._px is None or self._px.get_width() != px:
+            self._px = cairo.ImageSurface(cairo.FORMAT_RGB24, px, px)
+        self.renderer.draw(cairo.Context(self._px), px, flat_values(self.stats.values), time.monotonic())
         cr.save()
         cr.translate(ox, oy)
         cr.rectangle(0, 0, side, side)
         cr.clip()
-        self.renderer.draw(cr, side, flat_values(self.stats.values), time.monotonic())
+        cr.save()
+        cr.scale(side / px, side / px)
+        cr.set_source_surface(self._px, 0, 0)
+        cr.get_source().set_filter(cairo.FILTER_NEAREST if side / px >= 1.5 else cairo.FILTER_GOOD)
+        cr.paint()
         cr.restore()
+        if self.view["show_grid"]:
+            g = max(2, int(self.view["grid"]))
+            design = float(self.theme.data.get("size") or 480)
+            cr.set_line_width(1)
+            for i in range(1, int(design // g) + 1):
+                v = i * g * k
+                cr.set_source_rgba(1, 1, 1, 0.22 if abs(i * g - design / 2) < 0.5 else 0.07)
+                cr.move_to(v, 0)
+                cr.line_to(v, side)
+                cr.move_to(0, v)
+                cr.line_to(side, v)
+                cr.stroke()
+        cr.set_source_rgba(1.0, 0.18, 0.46, 0.95)           # smart guides
+        cr.set_line_width(1.5)
+        for axis, pos in self._guides:
+            v = pos * k
+            cr.move_to(v, 0) if axis == "v" else cr.move_to(0, v)
+            cr.line_to(v, side) if axis == "v" else cr.line_to(side, v)
+            cr.stroke()
+        cr.restore()
+        if self.screen.shape == "round":                   # dim what a round screen cuts off
+            r = min(fw, fh) / 2
+            cr.save()
+            cr.set_fill_rule(cairo.FILL_RULE_EVEN_ODD)
+            cr.rectangle(fx, fy, fw, fh)
+            cr.arc(fx + fw / 2, fy + fh / 2, r, 0, 6.2832)
+            cr.set_source_rgba(0.05, 0.05, 0.07, 0.82)
+            cr.fill()
+            cr.restore()
+            cr.arc(fx + fw / 2, fy + fh / 2, r, 0, 6.2832)
+        else:
+            cr.rectangle(fx, fy, fw, fh)
+        cr.set_source_rgba(1, 1, 1, 0.18)
+        cr.set_line_width(2)
+        cr.stroke()
         if self.sel is not None and self.sel in self.renderer.boxes:
             x, y, bw, bh = self.renderer.boxes[self.sel]
             cr.set_source_rgba(1, 1, 1, 0.9)
@@ -174,25 +245,90 @@ class Editor(Adw.Window):
         return None
 
     def _click(self, _g, _n, x, y):
+        self.canvas.grab_focus()
         self._select(self._hit(x, y))
 
     def _drag_begin(self, _g, x, y):
         i = self._hit(x, y)
+        self._drag_origin = None
         if i is not None:
             self._select(i)
             el = self.elements[i]
-            self._drag_origin = (float(el.get("x", 0)), float(el.get("y", 0)))
-        else:
-            self._drag_origin = None
+            self._drag_origin = (float(el.get("x", 0)), float(el.get("y", 0)), self.renderer.boxes.get(i))
 
-    def _drag_update(self, _g, dx, dy):
+    def _drag_update(self, g, dx, dy):
         if self._drag_origin is None or self.sel is None:
             return
         _, _, _, k = self._geom(self.canvas.get_width(), self.canvas.get_height())
+        ox, oy, box = self._drag_origin
+        mx, my = dx / k, dy / k
+        free = bool(g.get_current_event_state() & Gdk.ModifierType.ALT_MASK)   # hold Alt: no snapping
+        if box and not free:
+            others = [b for j, b in self.renderer.boxes.items() if j != self.sel]
+            (x, y), self._guides = snap((ox + mx, oy + my), (box[0] + mx, box[1] + my, box[2], box[3]), others,
+                                        float(self.theme.data.get("size") or 480),
+                                        grid=int(self.view["grid"]) if self.view["snap_grid"] else 0,
+                                        guides=self.view["guides"])
+        else:
+            (x, y), self._guides = (round(ox + mx), round(oy + my)), []
         el = self.elements[self.sel]
-        el["x"] = round(self._drag_origin[0] + dx / k)
-        el["y"] = round(self._drag_origin[1] + dy / k)
+        el["x"], el["y"] = x, y
         self._sync_xy()
+
+    def _drag_end(self, *_):
+        self._guides = []
+        self._schedule_save()
+
+    def _key(self, _c, keyval, _code, state):
+        """Arrow keys nudge (Shift = 10 px), Delete removes, Ctrl+D duplicates."""
+        if self.sel is None:
+            return False
+        name = Gdk.keyval_name(keyval)
+        step = 10 if state & Gdk.ModifierType.SHIFT_MASK else 1
+        moves = {"Left": (-step, 0), "Right": (step, 0), "Up": (0, -step), "Down": (0, step)}
+        if name in moves:
+            el = self.elements[self.sel]
+            el["x"] = int(el.get("x", 0)) + moves[name][0]
+            el["y"] = int(el.get("y", 0)) + moves[name][1]
+            self._sync_xy()
+            self._changed()
+        elif name in ("Delete", "BackSpace"):
+            self._delete()
+        elif name == "d" and state & Gdk.ModifierType.CONTROL_MASK:
+            self._dup()
+        else:
+            return False
+        return True
+
+    def _set_screen(self, screen):
+        self.screen = screen
+        self.canvas.queue_draw()
+
+    def _view_menu(self):
+        """Header menu: grid display, snap to grid, smart guides, grid size (remembered between sessions)."""
+        def save():
+            self.store.data["editor"] = dict(self.view)
+            self.store.save()
+        box = Gtk.ListBox(css_classes=["boxed-list"], selection_mode=Gtk.SelectionMode.NONE,
+                          margin_top=6, margin_bottom=6, margin_start=6, margin_end=6, width_request=300)
+        for key, title, sub in (("show_grid", "Show grid", None), ("snap_grid", "Snap to grid", None),
+                                ("guides", "Smart guides", "Line up with the center, edges and other elements")):
+            row = Adw.SwitchRow(title=title, subtitle=sub or "", active=self.view[key])
+            row.connect("notify::active", lambda r, _p, key=key: (self.view.__setitem__(key, r.get_active()), save()))
+            box.append(row)
+        size = Adw.SpinRow.new_with_range(5, 120, 5)
+        size.set_title("Grid size")
+        size.set_value(self.view["grid"])
+        size.connect("notify::value", lambda r, _p: (self.view.__setitem__("grid", int(r.get_value())), save()))
+        box.append(size)
+        tip = Gtk.Label(label="Hold Alt while dragging to place freely. Arrow keys nudge (Shift = 10 px).",
+                        wrap=True, xalign=0, max_width_chars=36, css_classes=["dim-label", "caption"],
+                        margin_start=8, margin_end=8, margin_bottom=8)
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        outer.append(box)
+        outer.append(tip)
+        return Gtk.MenuButton(icon_name="view-grid-symbolic", tooltip_text="Grid & snapping",
+                              popover=Gtk.Popover(child=outer))
 
     # ---------- layers ----------
     def _label(self, el):

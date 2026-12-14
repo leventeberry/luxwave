@@ -74,6 +74,15 @@ def test_editor_adds_and_edits_every_element(window):
     for kind in NEW:
         ed._add(kind)
         assert ed.elements[-1]["type"] == kind and ed.sel == len(ed.elements) - 1
+    from gi.repository import Gdk
+
+    from luxwave.themes import screens
+    for sc in screens.SCREENS:                                # every preview shape draws
+        ed._set_screen(sc)
+        ed._geom(800, 600)
+    x0 = ed.elements[ed.sel]["x"]
+    assert ed._key(None, Gdk.keyval_from_name("Right"), 0, Gdk.ModifierType.SHIFT_MASK)
+    assert ed.elements[ed.sel]["x"] == x0 + 10
     ed._dup()
     ed._move(-1)
     ed._delete()
