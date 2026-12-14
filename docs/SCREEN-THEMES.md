@@ -68,7 +68,7 @@ that value is missing — e.g. hide GPU gauge on machines without a GPU).
 |---|---|
 | `text` | `text`, `size`, `font` (family or `assets/…ttf`), `weight` (`normal`/`bold`), `color`, `align` (`left`/`center`/`right`), `letter_spacing` (px, may be negative) |
 | `gauge` | `value`, `min`, `max`, `radius`, `thickness`, `start` (deg, 0 = right, clockwise), `sweep` (deg), `track` (color), `color` (color, or `{"from": c1, "to": c2}` gradient), `glow` (true/false), `smoothing` (0–1), `show_value` (number in the middle), `label` (caption under it; default from `value`), `text_color` |
-| `bar` | `value`, `min`, `max`, `w`, `h`, `track`, `color`, `smoothing`; level meter: `segments` (count), `gap`, `corner`, `warn` / `danger` (values above which lit blocks turn `warn_color` / `danger_color`, default amber / red) |
+| `bar` | `value`, `min`, `max`, `w`, `h`, `track`, `color`, `smoothing`; level meter: `segments` (count), `gap`, `corner`, `warn` / `danger` (values above which lit blocks turn `warn_color` / `danger_color`, default amber / red); `"color": "temperature"` colors each block by the temperature it stands for |
 | `image` | `src` (`assets/…`; a GIF or video loops on its own), `w`, `h`, `fit` (`cover`/`contain`) |
 | `circle` | `radius`, `color`, `fill` (true) or `thickness`; `dash` (e.g. `[1.5, 7]` = dotted ring), `spin` (degrees per second) |
 

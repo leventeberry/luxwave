@@ -446,6 +446,8 @@ class Renderer:
                 level = lo + (hi - lo) * (k + 1) / n    # the value this block stands for
                 if k < round(frac * n):
                     spec = el.get("color", "accent")
+                    if spec == "temperature":                 # heat meter: each block shows its own temperature
+                        spec = "#%02x%02x%02x" % tuple(round(c * 255) for c in temp_color(level))
                     for key in ("warn", "danger"):
                         if el.get(key) is not None and level > float(el[key]):
                             spec = el.get(f"{key}_color", "#ffb02e" if key == "warn" else "#ff4d4d")

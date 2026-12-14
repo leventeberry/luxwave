@@ -11,6 +11,8 @@ When a version ships, "Unreleased" becomes that version and these notes become t
 ### Added
 - Three new built-in screen themes: **Core** (CPU temperature in a glowing ring), **Telemetry** (level-meter bars
   that turn amber and red) and **Stack** (big two-tone clock), with their own fonts (Space Grotesk, JetBrains Mono).
+  Sized to read from across the room; they follow your lighting color and shift with temperature.
+- Segmented bars can be heat meters (`"color": "temperature"`): every block shows the temperature it stands for.
 - Themes: letter spacing, segmented level-meter bars with warning colors, dotted rotating rings, CPU clock speed
   (`cpu.freq`), and an optional fixed accent color per theme (or follow your lighting).
 - Theme editor: grid display, snap to grid, and smart guides that line elements up with the screen's

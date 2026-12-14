@@ -160,11 +160,11 @@ def test_gif_and_video_animate(tmp_path):
     r.close()
 
 
-def test_new_builtins_use_their_bundled_fonts_and_accent():
+def test_new_builtins_use_their_bundled_fonts():
     from luxwave.themes import _load_font
     for tid in ("core", "telemetry", "stack"):
         t = themes.get_theme(tid)
-        assert t.builtin and t.data["accent"] == "#33e1ff"
+        assert t.builtin and "accent" not in t.data           # follow the lighting color
         r, _ = draw(t)
         assert r.boxes, tid
     folder = themes.get_theme("core").folder
@@ -188,3 +188,13 @@ def test_segments_dash_spacing_and_theme_accent():
     s2 = cairo.ImageSurface(cairo.FORMAT_RGB24, 480, 480)
     plain.draw(cairo.Context(s2), 480, {}, 0)
     assert r.boxes[2][2] > plain.boxes[0][2] + 15  # letter spacing widens the text
+
+
+def test_heat_meter_blocks_follow_temperature():
+    th = Theme("/", data={"format": 1, "background": {"color": "#000000"}, "elements": [
+        {"type": "bar", "value": "cpu.temp", "x": 0, "y": 0, "w": 480, "h": 20, "segments": 4, "gap": 0,
+         "min": 0, "max": 100, "color": "temperature", "smoothing": 0}]})
+    _, surf = draw(th, values={"cpu.temp": 100.0})
+    first = surf.get_data()[60 * 4: 60 * 4 + 3]       # block standing for 25°: cool (blue > red)
+    last = surf.get_data()[420 * 4: 420 * 4 + 3]      # block standing for 100°: hot (red > blue)
+    assert first[0] > first[2] and last[2] > last[0]
