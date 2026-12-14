@@ -16,6 +16,8 @@ When a version ships, "Unreleased" becomes that version and these notes become t
   show what gets cut off, low-resolution screens look as sharp as they really are.
 
 ### Changed
+- Strimer Wireless: 26 animated effects (Rainbow wave, Meteor, Twinkle, Ripple, Ping-pong, Hourglass, …) with
+  speed control, sent over the wireless link the same way L-Connect does. They use L-Connect's built-in colors.
 - Galahad II LCD pump ring: every effect now runs in the pump itself (nothing has to keep running), and it
   gained 7 new effects — Runway, Meteor, Ticker tape, Fluctuation, Transmit, Starlight and Starry night —
   with up to 4 colors, speed and brightness. Rainbow is now a real wave around the ring.

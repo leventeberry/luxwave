@@ -201,3 +201,46 @@ def test_hid_uses_the_kernel_hidraw_backend():
     """pip's `hid` module talks libusb (steals the device from the kernel); we must use hidraw."""
     from luxwave.drivers._hid import hid
     assert b"libusb_init" not in open(hid.__file__, "rb").read()
+
+
+@pytest.fixture
+def strimer_dev(monkeypatch):
+    dev = FakeUsb()
+    monkeypatch.setattr(strimer.usb.core, "find", lambda **kw: dev)
+    monkeypatch.setattr(strimer.usb.util, "dispose_resources", lambda d: None)
+    monkeypatch.setattr(strimer.time, "sleep", lambda s: None)
+    s = strimer.StrimerWireless(usb(0x0416, 0x8040))
+    s.options.update(tx_id="12200217c2881970", rx_id="e0cf1672ab3c")
+    return s, dev
+
+
+def test_strimer_has_every_captured_effect():
+    data = strimer._effects()
+    assert len(data) == 26 and set(strimer.EFFECT_NAMES.values()) == set(data)
+    from luxwave.drivers.base import EFFECTS
+    assert all(e in EFFECTS for e in strimer.StrimerWireless.effects)
+
+
+@pytest.mark.parametrize("effect", sorted(strimer.EFFECT_NAMES))
+def test_strimer_effect_messages_reassemble(strimer_dev, effect):
+    s, dev = strimer_dev
+    header, body = s.message(State(effect=effect, speed=3))
+    assert header == bytes.fromhex(strimer._effects()[strimer.EFFECT_NAMES[effect]]["header"])  # speed 3 = as captured
+    assert int.from_bytes(header[:4], "big") == len(body)
+    s.apply(State(effect=effect, speed=3))
+    burst = dev.packets[:len(dev.packets) // 20]
+    chunks = len(burst) // 4
+    assert chunks == 1 + -(-len(body) // strimer.CHUNK)
+    data = b""
+    for i in range(1, chunks):                                      # rebuild the body from the radio packets
+        p = burst[4 * i: 4 * i + 4]
+        assert p[0][22:24] == bytes([i, chunks])
+        data += p[0][24:] + b"".join(x[4:] for x in p[1:])
+    assert data[:len(body)] == body and not data[len(body):].strip(b"\0")
+
+
+def test_strimer_speed_changes_only_the_delay_byte():
+    s = strimer.StrimerWireless(usb(0x0416, 0x8040))
+    slow, fast = s.message(State(effect="meteor", speed=0)), s.message(State(effect="meteor", speed=4))
+    assert slow[1] == fast[1] and slow[0][:13] == fast[0][:13]
+    assert slow[0][13] == 0x69 and fast[0][13] == 0x2d                # matches L-Connect's 0% / 100% (capture l15)

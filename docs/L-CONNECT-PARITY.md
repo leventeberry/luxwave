@@ -12,7 +12,7 @@ L-Connect / MSI Center on Windows (`captures/NOTES.md`); write tests happen on n
 | SL-Infinity fan lighting | confirmed from Linux | static + hardware effects | `docs/sl-infinity.md` |
 | MSI headers + dragon | confirmed from Linux | hardware effects | `docs/msi-mystic-light.md` |
 | Galahad II pump ring | **all 12 effects decoded** | 11 hardware effects (Voice not yet) | `docs/ga2-lcd.md` → Ring LED |
-| Strimer Wireless | static confirmed; 27 effects captured, body compressed | static only | `docs/strimer-wireless.md` |
+| Strimer Wireless | static confirmed; 27 effects captured, body compressed | static + 26 effects (replayed, speed adjustable; colors/direction fixed) | `docs/strimer-wireless.md` |
 | Strimer pairing IDs | readable from RX dongle (`10 01` query) | entered by hand | `docs/strimer-wireless.md` → Pairing discovery |
 | LCD screen | 480×480 H.264 stream decoded | themes, pictures, GIFs, video | everything on the screen is rendered on the PC |
 | LCD brightness | `02 0c` | — | had no visible effect on the idle logo; retest with video |

@@ -33,6 +33,27 @@ EFFECTS = {
     "fluctuation": ("Fluctuation", True, True),
     "transmit":   ("Transmit", True, True),
     "starry":     ("Starry night", True, True),
+    # Strimer Wireless effects (L-Connect's own animations; they use their built-in colors)
+    "gradient":   ("Gradient ribbon", False, True),
+    "color_transfer": ("Color transfer", False, True),
+    "fade_out":   ("Fade out", False, True),
+    "contest":    ("Contest", False, True),
+    "cross_over": ("Cross over", False, True),
+    "bullet_stack": ("Bullet stack", False, True),
+    "parallel":   ("Parallel", False, True),
+    "shock_wave": ("Shock wave", False, True),
+    "ripple":     ("Ripple", False, True),
+    "drizzle":    ("Drizzle", False, True),
+    "endless":    ("Endless", False, True),
+    "shuttle_run": ("Shuttle run", False, True),
+    "river":      ("River", False, True),
+    "hourglass":  ("Hourglass", False, True),
+    "pioneer":    ("Pioneer", False, True),
+    "electric":   ("Electric current", False, True),
+    "transform":  ("Transformation", False, True),
+    "snooker":    ("Snooker", False, True),
+    "ping_pong":  ("Ping-pong", False, True),
+    "blow_up":    ("Blow up", False, True),
 }
 
 # When a synced effect isn't supported, fall back in this order.

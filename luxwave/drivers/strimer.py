@@ -4,6 +4,10 @@ Bulk OUT EP 0x01, 64-byte packets (docs/strimer-wireless.md). Every message carr
 TX dongle id and the Strimer's binding id. These come from pairing and are not readable
 from USB yet, so they are per-user settings (from L-Connect: "Binding Controller ID").
 """
+import base64
+import functools
+import json
+import os
 import time
 
 import usb.core
@@ -15,6 +19,25 @@ VID, PID = 0x0416, 0x8040
 EP_OUT = 0x01
 CHUNK0 = bytes.fromhex("00000013000108840000000000" + "8c")
 STATIC_TMPL = "7e000000f7{rgb}ffffffa103afbaff307e"
+
+
+CHUNK = 220                                    # data bytes per chunk (4 packets)
+SPEED_FACTOR = [1.75, 1.5, 1.25, 1.0, 0.75]      # speed 0..4 relative to L-Connect's default (from capture l15)
+# LuxWave effect -> L-Connect effect name in strimer_effects.json
+EFFECT_NAMES = {"rainbow": "RainbowWave", "meteor": "Meteor", "runway": "Runway", "tide": "Tide",
+                "mixing": "Mixing", "starlight": "Twinkle", "gradient": "GradientRibbon",
+                "color_transfer": "Color Transfer", "fade_out": "Fade Out", "contest": "Contest",
+                "cross_over": "Cross Over", "bullet_stack": "Bullet Stack", "parallel": "Parallel",
+                "shock_wave": "Shock Wave", "ripple": "Ripple", "drizzle": "Drizzling", "endless": "Endless",
+                "shuttle_run": "ShuttleRun", "river": "River", "hourglass": "Hourglass", "pioneer": "Pioneer",
+                "electric": "Electric Current", "transform": "Transformation", "snooker": "Snooker",
+                "ping_pong": "Ping-Pong", "blow_up": "Blow Up"}
+
+
+@functools.cache
+def _effects():
+    with open(os.path.join(os.path.dirname(__file__), "strimer_effects.json")) as f:
+        return json.load(f)
 
 
 def _packet(n, body=b""):
@@ -29,9 +52,8 @@ class StrimerWireless(Device):
     vendor = "Lian Li Strimer Wireless"
     icon = "network-wireless-symbolic"
     status = "verified"
-    effects = ["static", "off"]
+    effects = ["static", *EFFECT_NAMES, "off"]
     max_colors = 1
-    planned = ["breathing", "rainbow", "spectrum"]
     settings = [
         Setting("tx_id", "Transmitter ID", "text", "",
                 help="16 hex digits. From an L-Connect capture until auto-pairing is decoded."),
@@ -49,21 +71,33 @@ class StrimerWireless(Device):
         except ValueError:
             return False
 
+    def message(self, state: State):
+        """(header, body) for this look. Static is built here; animated effects are L-Connect's own messages
+        (strimer_effects.json, from capture l13) with the speed byte adjusted — their colors are L-Connect's."""
+        effect = self.pick_effect(state.effect)
+        if effect in ("static", "off"):
+            r, g, b = (0, 0, 0) if effect == "off" else cap460(scale(state.led_rgb()[0], state.brightness))
+            rgb = bytes([min(r, 0xFE), min(g, 0xFE), min(b, 0xFE)]).hex()
+            return CHUNK0, bytes.fromhex(STATIC_TMPL.format(rgb=rgb))
+        name = EFFECT_NAMES[effect]
+        data = _effects()[name]
+        header = bytearray(bytes.fromhex(data["header"]))
+        # byte 13 is a frame delay (lower = faster). The captures were at L-Connect's default (speed 3 of 0-4).
+        header[13] = max(1, min(255, round(header[13] * SPEED_FACTOR[max(0, min(4, state.speed))])))
+        return bytes(header), base64.b64decode(data["body"])
+
     def apply(self, state: State):
         if not self.ready():
             raise RuntimeError("Strimer pairing IDs not set (device settings)")
-        effect = self.pick_effect(state.effect)
-        if effect == "off":
-            r = g = b = 0
-        else:
-            r, g, b = cap460(scale(state.led_rgb()[0], state.brightness))
-        rgb = bytes([min(r, 0xFE), min(g, 0xFE), min(b, 0xFE)]).hex()
+        header, body = self.message(state)
+        chunks = [header] + [body[i:i + CHUNK] for i in range(0, len(body), CHUNK)]
         ids = bytes.fromhex(self.options["tx_id"]) + bytes.fromhex(self.options["rx_id"])
         msg_id = (0x05000000 + (int(time.time() * 1000) & 0x00FFFFFF)).to_bytes(4, "big")
-        c0 = _packet(0, ids + msg_id + bytes([0, 2]) + CHUNK0)
-        c1 = _packet(0, ids + msg_id + bytes([1, 2]) + bytes.fromhex(STATIC_TMPL.format(rgb=rgb)))
-        blanks = [_packet(1), _packet(2), _packet(3)]
-        cycle = [c0, *blanks, c1, *blanks]
+        cycle = []
+        for i, c in enumerate(chunks):                  # one chunk = 4 packets: 40 + 3 x 60 data bytes
+            c = c.ljust(CHUNK, b"\0")
+            cycle.append(_packet(0, ids + msg_id + bytes([i, len(chunks)]) + c[:40]))
+            cycle += [_packet(n, c[40 + 60 * (n - 1):40 + 60 * n]) for n in (1, 2, 3)]
 
         dev = usb.core.find(idVendor=VID, idProduct=PID)
         if dev is None:
@@ -75,7 +109,7 @@ class StrimerWireless(Device):
                 dev.get_active_configuration()
             except usb.core.USBError:
                 dev.set_configuration()
-            for _ in range(20):
+            for _ in range(20):                         # repeat for ~3 s: it's a radio link
                 for p in cycle:
                     dev.write(EP_OUT, p, timeout=200)
                     time.sleep(0.00015)
