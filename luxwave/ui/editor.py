@@ -828,11 +828,22 @@ class Editor(Adw.Window):
 
     # ---------- live + export ----------
     def _toggle_live(self, sw, _p):
+        """On: the pump shows the theme being edited. Off: back to whatever it showed before."""
+        from ..state import Store
+        store = Store()                                  # fresh: the main window may have saved since
         if sw.get_active():
             self._save()
-            self.store.set_screen(self.screen_id, mode="theme", theme=self.theme.id)
-            self.store.save()
-            engine.ensure_running()
+            self._before_live = {k: store.screen(self.screen_id).get(k) for k in ("mode", "theme", "source")}
+            store.set_screen(self.screen_id, mode="theme", theme=self.theme.id)
+        else:
+            before = getattr(self, "_before_live", None)
+            if not before:
+                return
+            store.set_screen(self.screen_id, **{k: v for k, v in before.items() if v is not None})
+            self._before_live = None
+        store.save()
+        self.store.data = store.data
+        engine.ensure_running()
 
     def _export(self):
         self._save()

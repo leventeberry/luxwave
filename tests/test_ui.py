@@ -87,6 +87,13 @@ def test_editor_adds_and_edits_every_element(window):
     x0 = ed.elements[ed.sel]["x"]
     assert ed._key(None, Gdk.keyval_from_name("Right"), 0, Gdk.ModifierType.SHIFT_MASK)
     assert ed.elements[ed.sel]["x"] == x0 + 10
+    win.store.set_screen("ga2screen:0416:7395", mode="media", source="/tmp/x.mp4")
+    win.store.save()
+    ed.live.set_active(True)                                  # pump shows the theme being edited …
+    assert win.store.screen("ga2screen:0416:7395")["mode"] == "theme"
+    ed.live.set_active(False)                                 # … and goes back to what it showed before
+    from luxwave.state import Store
+    assert Store().screen("ga2screen:0416:7395")["mode"] == "media"
     n = len(ed.elements)
     ed._save()
     ed._add("circle")

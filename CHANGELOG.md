@@ -8,6 +8,9 @@ When a version ships, "Unreleased" becomes that version and these notes become t
 
 ## [Unreleased]
 
+### Fixed
+- Theme studio: switching **Live on pump** off now puts back what the screen showed before.
+
 ### Changed
 - **New look:** a console-style interface — dot-grid backdrop with a glow in your lighting color, a live status bar
   (temperatures, pump and fan speeds), animated page changes, and a Console home that shows your PC with every
