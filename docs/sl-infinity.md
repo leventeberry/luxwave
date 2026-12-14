@@ -93,14 +93,14 @@ So the hub **does** take USB color commands; why OpenRGB's writes lit nothing on
 (maybe the `e0 10 62` / `e0 60` steps, or MB Lighting Sync state at the time).
 
 ## Fan speed (capture `l14`; confirmed from Linux 2026-12-14)
-- `e0 10 62 XY` per port: X = port bit (`1`,`2`,`4`,`8` for ports 1–4), Y = MB RPM Sync (`1` on, `0` off).
+- `e0 10 62 XY` per port: X = port bit (`1`,`2`,`4`,`8` for ports 1–4), Y = the same bit when MB RPM Sync is on, `0` when off.
   L-Connect sends `11 22 44 88` (sync on) or `10 20 40 80` (sync off). Also part of the startup sequence above.
 - `e0 2P 00 DD`: **fan duty for port P+1** (`20`–`23` = ports 1–4), DD = duty in % (`0x28` = 40% gave ~840 RPM,
   `0x50` = 80% ~1680 RPM; max 2100 RPM for 120 mm SL-INF). While sync is off, L-Connect resends all four every
   second (its fan curves are computed on the PC from CPU temperature).
 - RPM read-back: SET feature `e0 50 00`, then GET **input** report 0xE0 (64 B): bytes 1–2, 3–4, 5–6, 7–8 = ports 1–4 RPM, u16 BE.
 - **The hub keeps the last duty forever** when nothing is sent (tested: 40 % held for 30 s of silence). There is no
-  watchdog, so the software must hand ports back to the motherboard (`e0 10 62 X1`) when it stops.
+  watchdog, so the software must hand ports back to the motherboard (`e0 10 62 11/22/44/88`) when it stops.
 
 ## Confirmed commands
 

@@ -75,16 +75,17 @@ class SLInfinity(Device):
         return {f"fan{p}.rpm": int.from_bytes(r[2 * p - 1:2 * p + 1], "big") for p in range(1, 5)}
 
     def set_cooling(self, channel, duty):
-        """`e0 10 62 XY` (X = port bit, Y = 1 motherboard / 0 manual), then `e0 2P 00 DD` (duty %)."""
+        """`e0 10 62 XY`: X = the port's bit in the high nibble, Y = the same bit in the low nibble for
+        motherboard sync (L-Connect: 11 22 44 88 = sync on, 10 20 40 80 = off). Then `e0 2P 00 DD` (duty)."""
         port = int(channel)
-        bit = 1 << (port + 3)                 # ports 1-4 -> 0x10, 0x20, 0x40, 0x80
+        bit = 1 << (port - 1)                 # ports 1-4 -> 1, 2, 4, 8
         with self.lock:
             dev = self._open()
             try:
                 if duty is None:
-                    self._cmd(dev, 0x10, 0x62, bit | 1)
+                    self._cmd(dev, 0x10, 0x62, bit << 4 | bit)
                 else:
-                    self._cmd(dev, 0x10, 0x62, bit)
+                    self._cmd(dev, 0x10, 0x62, bit << 4)
                     self._cmd(dev, 0x20 + port - 1, 0x00, max(0, min(100, int(duty))))
             finally:
                 dev.close()

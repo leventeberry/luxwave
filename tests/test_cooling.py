@@ -64,7 +64,13 @@ def test_hub_fan_commands(monkeypatch):
     hub.set_cooling("1", 40)
     hub.set_cooling("3", None)
     assert [p[:4] for p in sent] == [bytes([0xE0, 0x10, 0x62, 0x10]), bytes([0xE0, 0x20, 0x00, 40]),
-                                     bytes([0xE0, 0x10, 0x62, 0x41])]
+                                     bytes([0xE0, 0x10, 0x62, 0x44])]
+    # Exactly what L-Connect sends per port: 11 22 44 88 = back to the motherboard, 10 20 40 80 = manual
+    for port, back, manual in [("1", 0x11, 0x10), ("2", 0x22, 0x20), ("3", 0x44, 0x40), ("4", 0x88, 0x80)]:
+        sent.clear()
+        hub.set_cooling(port, None)
+        hub.set_cooling(port, 50)
+        assert [p[3] for p in sent if p[1:3] == bytes([0x10, 0x62])] == [back, manual]
     assert hub.read_cooling() == {"fan1.rpm": 1245, "fan2.rpm": 1260, "fan3.rpm": 0, "fan4.rpm": 0}
 
 
