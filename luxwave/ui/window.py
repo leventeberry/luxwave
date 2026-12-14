@@ -413,7 +413,10 @@ class Window(Adw.ApplicationWindow):
                     row.set_tooltip_text(s.help)
                     row.connect("apply", lambda r, s=s: self._option(device, s.key, r.get_text().strip()))
                 dl.append(row)
-            info = Adw.ActionRow(title="Hardware", subtitle=f"{device.vendor}  ·  USB {device.usb.ids}")
+            usb = getattr(device, "usb", None)
+            ids = usb.ids if usb else getattr(device, "vidpid", None)
+            where = f"USB {ids}" if ids else device.describe()
+            info = Adw.ActionRow(title="Hardware", subtitle=f"{device.vendor}  ·  {where}")
             dl.append(info)
             outer.append(dl)
 
