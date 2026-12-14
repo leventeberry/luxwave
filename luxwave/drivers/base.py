@@ -29,6 +29,10 @@ EFFECTS = {
     "reactive":   ("Reactive", True, True),
     "starlight":  ("Starlight", True, True),
     "chase":      ("Chase", True, True),
+    "ticker":     ("Ticker tape", True, True),
+    "fluctuation": ("Fluctuation", True, True),
+    "transmit":   ("Transmit", True, True),
+    "starry":     ("Starry night", True, True),
 }
 
 # When a synced effect isn't supported, fall back in this order.

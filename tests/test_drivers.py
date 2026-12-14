@@ -165,12 +165,27 @@ def test_ring_report_bytes(ring):
     assert rep[6:13] == bytes([0, 3, 4, 0, 255, 0, 0])
 
 
-def test_ring_frames_and_off(ring):
+def test_ring_off_is_dark(ring):
     d, node = ring
-    d.frame(State(effect="breathing", colors=["#00ff00"]), 0.0)
     d.apply(State(effect="off"))
-    data = node.read_bytes()
-    assert len(data) == 128 and data[64 + 10:64 + 13] == bytes(3)
+    rep = node.read_bytes()
+    assert rep[8] == 0 and rep[10:22] == bytes(12)          # brightness step 0, all colors black
+
+
+@pytest.mark.parametrize("effect,code", sorted(ga2lcd.HW_EFFECT.items()))
+def test_ring_hardware_effects(effect, code):
+    d = ga2lcd.GalahadLCD(usb(0x0416, 0x7395))
+    p = d.payload(State(effect=effect, colors=["#ff0000", "#0000ff"], speed=3, brightness=50))
+    assert len(p) == 19 and p[1] == code and p[2] == 2               # 50 % = step 2
+    assert p[3] == (0 if effect == "static" else 3)                  # speed step (static has none)
+    assert p[4:16] == bytes([255, 0, 0, 0, 0, 255] * 2)              # 4 color slots, cycling the chosen colors
+    assert p[16] == (1 if effect == "rainbow" else 0)
+
+
+def test_ring_brightness_steps():
+    d = ga2lcd.GalahadLCD(usb(0x0416, 0x7395))
+    steps = [d.payload(State(effect="static", brightness=b))[2] for b in (100, 75, 50, 25, 5, 0)]
+    assert steps == [4, 3, 2, 1, 1, 0]                               # dim but never off unless 0 %
 
 
 def test_ring_reopens_after_error(ring, monkeypatch):

@@ -60,7 +60,7 @@ def draw(cr, w, h, t, effect, colors, speed=2, brightness=100, radius=14):
     elif effect == "fire":
         random.seed(int(tt * 12))
         fill_gradient([(i / 10, (1.0, 0.25 + 0.35 * random.random(), 0.0)) for i in range(11)])
-    elif effect == "starlight":
+    elif effect in ("starlight", "starry"):
         random.seed(int(tt * 3))
         for _ in range(14):
             x, y = random.random() * w, random.random() * h

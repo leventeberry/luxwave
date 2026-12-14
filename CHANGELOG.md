@@ -16,6 +16,9 @@ When a version ships, "Unreleased" becomes that version and these notes become t
   show what gets cut off, low-resolution screens look as sharp as they really are.
 
 ### Changed
+- Galahad II LCD pump ring: every effect now runs in the pump itself (nothing has to keep running), and it
+  gained 7 new effects — Runway, Meteor, Ticker tape, Fluctuation, Transmit, Starlight and Starry night —
+  with up to 4 colors, speed and brightness. Rainbow is now a real wave around the ring.
 - New default Aurora layout: bigger clock and numbers, everything centred; the CPU gauge no longer hides
   on PCs without a graphics card.
 
