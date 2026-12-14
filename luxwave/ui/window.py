@@ -281,10 +281,11 @@ class Window(Adw.ApplicationWindow):
             sub = "Effects every device can do. Each device's page has its own extra effects."
         tbox.append(Gtk.Label(label=sub, xalign=0, wrap=True, css_classes=["hero-sub"]))
         head.append(tbox)
-        ident = Gtk.Button(label="Identify", css_classes=["pill"], valign=Gtk.Align.CENTER,
-                           tooltip_text="Flash white for 2 seconds so you can see which lights this is")
-        ident.connect("clicked", lambda *_: self.identify(targets or self.lights))
-        head.append(ident)
+        if device:              # on All devices everything would flash: nothing to identify
+            ident = Gtk.Button(label="Identify", css_classes=["pill"], valign=Gtk.Align.CENTER,
+                               tooltip_text="Flash white for 2 seconds so you can see which lights this is")
+            ident.connect("clicked", lambda *_: self.identify([device]))
+            head.append(ident)
         outer.append(head)
 
         # who follows what

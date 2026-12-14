@@ -8,6 +8,9 @@ When a version ships, "Unreleased" becomes that version and these notes become t
 
 ## [Unreleased]
 
+### Changed
+- The All devices page no longer has an Identify button (it would just flash everything); each device's page still does.
+
 ### Added
 - "How device support works" in the README, a step-by-step USB capture guide (docs/CAPTURING.md), and a
   device request form that asks for what's needed up front.
