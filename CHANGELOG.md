@@ -8,6 +8,10 @@ When a version ships, "Unreleased" becomes that version and these notes become t
 
 ## [Unreleased]
 
+### Changed
+- Theme editor: layers have readable names (Clock, CPU temperature, CPU load ring…) instead of codes, and you
+  can rename any layer.
+
 ### Added
 - **Fans & pump:** control the Lian Li hub's fan ports and the Galahad II pump from Linux — Quiet, Balanced,
   Performance (following CPU, GPU or coolant temperature) or a fixed speed. Live fan RPM, pump RPM and coolant

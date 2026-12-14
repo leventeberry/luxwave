@@ -91,3 +91,15 @@ def test_editor_adds_and_edits_every_element(window):
     assert len(themes.Theme(th.folder).data["elements"]) == len(NEW) + 1
     ed.close()
     themes.delete_theme(th)
+
+
+def test_layer_names_are_readable():
+    from luxwave.themes import list_themes
+    from luxwave.ui.editor import layer_name
+    assert layer_name({"type": "text", "text": "{time:%H:%M}"}) == "Clock"
+    assert layer_name({"type": "text", "text": "{cpu.load:.0f}% · {cpu.freq:.1f} GHz"}) == "CPU load · CPU clock"
+    assert layer_name({"type": "gauge", "value": "cpu.temp"}) == "CPU temperature ring"
+    assert layer_name({"type": "text", "text": "{cpu.temp}", "name": "Mine"}) == "Mine"
+    for t in list_themes():
+        for el in t.data["elements"]:
+            assert "{" not in layer_name(el), (t.id, el)

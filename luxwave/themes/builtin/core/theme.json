@@ -19,7 +19,8 @@
       "pulse": {
         "speed": 0.6,
         "amount": 0.6
-      }
+      },
+      "name": "Status dot"
     },
     {
       "type": "text",
@@ -29,7 +30,8 @@
       "size": 24,
       "font": "assets/JetBrainsMono.ttf",
       "color": "#eef2f7",
-      "weight": "bold"
+      "weight": "bold",
+      "name": "Clock"
     },
     {
       "type": "text",
@@ -40,7 +42,8 @@
       "font": "assets/JetBrainsMono.ttf",
       "color": "#aab4c3",
       "align": "right",
-      "letter_spacing": 1
+      "letter_spacing": 1,
+      "name": "Date"
     },
     {
       "type": "circle",
@@ -54,7 +57,8 @@
         1.5,
         7
       ],
-      "spin": 4
+      "spin": 4,
+      "name": "Orbit ring"
     },
     {
       "type": "gauge",
@@ -69,7 +73,8 @@
       "max": 95,
       "color": "heat",
       "track": "#141b26",
-      "glow": true
+      "glow": true,
+      "name": "CPU temp ring"
     },
     {
       "type": "gauge",
@@ -83,7 +88,8 @@
       "min": 0,
       "max": 100,
       "color": "#ffb347",
-      "track": "#141b26"
+      "track": "#141b26",
+      "name": "CPU load ring"
     },
     {
       "type": "text",
@@ -94,7 +100,8 @@
       "font": "assets/JetBrainsMono.ttf",
       "color": "#aab4c3",
       "align": "center",
-      "letter_spacing": 4
+      "letter_spacing": 4,
+      "name": "CPU label"
     },
     {
       "type": "text",
@@ -106,7 +113,8 @@
       "color": "#eef2f7",
       "weight": "bold",
       "align": "center",
-      "letter_spacing": -4
+      "letter_spacing": -4,
+      "name": "CPU temperature"
     },
     {
       "type": "text",
@@ -117,7 +125,8 @@
       "font": "assets/SpaceGrotesk.ttf",
       "color": "heat",
       "value": "cpu.temp",
-      "weight": "bold"
+      "weight": "bold",
+      "name": "Degree sign"
     },
     {
       "type": "text",
@@ -128,7 +137,8 @@
       "font": "assets/JetBrainsMono.ttf",
       "color": "#ffb347",
       "align": "center",
-      "weight": "bold"
+      "weight": "bold",
+      "name": "Load & clock"
     },
     {
       "type": "text",

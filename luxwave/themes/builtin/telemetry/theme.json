@@ -18,7 +18,8 @@
       "size": 26,
       "font": "assets/SpaceGrotesk.ttf",
       "color": "#eef2f7",
-      "weight": "bold"
+      "weight": "bold",
+      "name": "Title"
     },
     {
       "type": "text",
@@ -29,7 +30,8 @@
       "font": "assets/JetBrainsMono.ttf",
       "color": "accent",
       "align": "right",
-      "weight": "bold"
+      "weight": "bold",
+      "name": "Clock"
     },
     {
       "type": "bar",
@@ -37,7 +39,8 @@
       "y": 66,
       "w": 424,
       "h": 2,
-      "track": "#1a2230"
+      "track": "#1a2230",
+      "name": "Divider"
     },
     {
       "type": "text",

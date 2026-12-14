@@ -44,6 +44,37 @@ ICONS = {"text": "format-text-bold-symbolic", "gauge": "speedometer-symbolic", "
          "circle": "media-record-symbolic", "image": "image-x-generic-symbolic"}
 
 
+TOKEN_NAMES = {"time": "Clock", "date": "Date", **{k: v for k, v in VALUES}, "gpu.name": "GPU name"}
+TOKEN_NAMES.update({"cpu.temp": "CPU temperature", "cpu.load": "CPU load", "gpu.temp": "GPU temperature",
+                    "gpu.load": "GPU load", "ram.used": "Memory", "liquid.temp": "Coolant temperature",
+                    "pump.rpm": "Pump speed", "cpu.freq": "CPU clock"})
+
+
+def layer_name(el):
+    """A readable layer name: the user's own name, else what the layer shows (never raw {codes})."""
+    import re
+    if el.get("name"):
+        return el["name"]
+    t = el.get("type", "")
+    if t == "text":
+        text = el.get("text", "")
+        keys = re.findall(r"\{([a-z_.0-9]+)", text)
+        if keys:
+            return " · ".join(dict.fromkeys(TOKEN_NAMES.get(k, k) for k in keys))
+        text = text.strip()
+        if len(text) <= 3 and not text.isalnum():
+            return {"°": "Degree sign", "%": "Percent sign"}.get(text, f"Symbol {text}")
+        return f"Label “{text[:24]}”" if text else "Text"
+    if t in ("gauge", "bar"):
+        what = TOKEN_NAMES.get(el.get("value"), "")
+        return f"{what} {'ring' if t == 'gauge' else 'bar'}" if what else t.capitalize()
+    if t == "image":
+        return os.path.basename(el.get("src", "")) or "Image"
+    if t == "circle":
+        return "Ring" if el.get("fill") is False else "Circle"
+    return t.capitalize()
+
+
 class Editor(Adw.Window):
     def __init__(self, parent, theme, screen_id, store, accent=(0.63, 0.0, 1.0)):
         super().__init__(transient_for=parent, modal=False, default_width=1280, default_height=820,
@@ -336,13 +367,7 @@ class Editor(Adw.Window):
 
     # ---------- layers ----------
     def _label(self, el):
-        if el["type"] == "text":
-            return el.get("text", "")[:28] or "Text"
-        if el["type"] in ("gauge", "bar"):
-            return dict(VALUES).get(el.get("value"), el.get("value", ""))
-        if el["type"] == "image":
-            return os.path.basename(el.get("src", "")) or "Image"
-        return el["type"].capitalize()
+        return layer_name(el)
 
     def _refresh_layers(self):
         self._building = True
@@ -496,6 +521,17 @@ class Editor(Adw.Window):
         el = self.elements[self.sel]
         t = el["type"]
         lb = self._group(t)
+        name = Adw.EntryRow(title="Layer name", text=el.get("name", ""))
+
+        def renamed(r):
+            if r.get_text().strip():
+                el["name"] = r.get_text().strip()
+            else:
+                el.pop("name", None)
+            self._changed(refresh_layers=True)
+        name.connect("changed", renamed)
+        name.set_tooltip_text(f"Leave empty to use “{layer_name({**el, 'name': ''})}”")
+        lb.append(name)
         if t == "text":
             entry = Adw.EntryRow(title="Text", text=el.get("text", ""))
             entry.connect("changed", lambda r: (el.__setitem__("text", r.get_text()), self._changed()))

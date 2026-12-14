@@ -18,7 +18,8 @@
       "size": 20,
       "font": "assets/JetBrainsMono.ttf",
       "color": "#aab4c3",
-      "letter_spacing": 1.5
+      "letter_spacing": 1.5,
+      "name": "Date"
     },
     {
       "type": "circle",
@@ -29,7 +30,8 @@
       "pulse": {
         "speed": 0.5,
         "amount": 0.7
-      }
+      },
+      "name": "Status dot"
     },
     {
       "type": "text",
@@ -40,7 +42,8 @@
       "font": "assets/SpaceGrotesk.ttf",
       "color": "#eef2f7",
       "weight": "bold",
-      "letter_spacing": -8
+      "letter_spacing": -8,
+      "name": "Hours"
     },
     {
       "type": "text",
@@ -51,7 +54,8 @@
       "font": "assets/SpaceGrotesk.ttf",
       "color": "accent",
       "weight": "bold",
-      "letter_spacing": -8
+      "letter_spacing": -8,
+      "name": "Minutes"
     },
     {
       "type": "text",
