@@ -7,7 +7,7 @@ opt2 = 0x80 sync | 0x40 direction | 0x20 user colors | brightness(0-5) << 2 | sp
 Row 17 with the sync bit drives the onboard LEDs and every ARGB header row that also has the
 sync bit (MSI Center's "Select all"). Confirmed on MS-7E49 (docs/msi-mystic-light.md).
 """
-import hid
+from ._hid import hid
 
 from .base import Device, State, cap460, scale
 
