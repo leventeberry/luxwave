@@ -47,7 +47,7 @@
 ## AIO screen themes
 
 <p align="center">
-  <img src="docs/images/screen-themes.png" alt="The Aurora and Minimal screen themes" width="560">
+  <img src="docs/images/screen-themes.png" alt="The Aurora, Core, Telemetry and Stack screen themes" width="100%">
 </p>
 
 Show live CPU/GPU temperatures, load, memory and the clock on your AIO's screen — or your own picture, GIF or video.

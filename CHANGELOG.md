@@ -9,6 +9,10 @@ When a version ships, "Unreleased" becomes that version and these notes become t
 ## [Unreleased]
 
 ### Added
+- Three new built-in screen themes: **Core** (CPU temperature in a glowing ring), **Telemetry** (level-meter bars
+  that turn amber and red) and **Stack** (big two-tone clock), with their own fonts (Space Grotesk, JetBrains Mono).
+- Themes: letter spacing, segmented level-meter bars with warning colors, dotted rotating rings, CPU clock speed
+  (`cpu.freq`), and an optional fixed accent color per theme (or follow your lighting).
 - Theme editor: grid display, snap to grid, and smart guides that line elements up with the screen's
   center and edges, with other elements, and with the mirror position of another element. Hold Alt to
   place freely. Arrow keys nudge (Shift = 10 px), Delete removes, Ctrl+D duplicates.
@@ -34,6 +38,7 @@ When a version ships, "Unreleased" becomes that version and these notes become t
   device request form that asks for what's needed up front.
 
 ### Fixed
+- Fonts bundled with a theme were ignored when the font file holds several styles (variable fonts).
 - Motherboard and fan hub always use Linux's standard HID driver (hidraw), on every distro and with the
   newest hidapi. Before, installs that got hidapi from pip used libusb, which takes the device away from the kernel.
 

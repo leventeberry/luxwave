@@ -424,6 +424,8 @@ class Editor(Adw.Window):
         lb.append(row)
         if key in ("x", "y"):
             setattr(self, f"_spin_{key}", row)
+        if key == "segments":
+            row.connect("notify::value", lambda *_: GLib.idle_add(self._show_props))
         return row
 
     def _sync_xy(self):
@@ -509,6 +511,7 @@ class Editor(Adw.Window):
             self._choice(lb, el, "weight", "Weight", [("normal", "Regular"), ("bold", "Bold")], "normal")
             self._choice(lb, el, "align", "Align", [("left", "Left"), ("center", "Center"), ("right", "Right")], "left")
             self._color(lb, el, "color", "Color")
+            self._spin(lb, el, "letter_spacing", "Letter spacing", -20, 40, 0.5, 1, default=0)
             self._choice(lb, el, "value", "Heat color follows",
                          [(None, "—")] + VALUES, None)
         elif t in ("gauge", "bar"):
@@ -537,6 +540,11 @@ class Editor(Adw.Window):
             else:
                 self._spin(lb, el, "w", "Width", 4, 480, default=200)
                 self._spin(lb, el, "h", "Height", 2, 200, default=10)
+                self._spin(lb, el, "segments", "Segments (0 = smooth)", 0, 60, default=0)
+                if el.get("segments"):
+                    self._spin(lb, el, "gap", "Gap between segments", 0, 20, 0.5, 1, default=3)
+                    self._spin(lb, el, "warn", "Turns amber above", -1000, 100000, default=75)
+                    self._spin(lb, el, "danger", "Turns red above", -1000, 100000, default=90)
             self._color(lb, el, "color", "Color", allow_gradient=True, default="accent")
             self._spin(lb, el, "smoothing", "Smoothing", 0, 0.98, 0.01, 2, default=0.85)
         elif t == "circle":
@@ -544,6 +552,11 @@ class Editor(Adw.Window):
             self._switch(lb, el, "fill", "Filled", True)
             self._spin(lb, el, "thickness", "Line thickness", 1, 100, default=4)
             self._color(lb, el, "color", "Color", default="accent")
+            dotted = Adw.SwitchRow(title="Dotted", active=bool(el.get("dash")))
+            dotted.connect("notify::active", lambda r, _p: (el.__setitem__("dash", [1.5, 7]) if r.get_active()
+                                                           else el.pop("dash", None), self._changed()))
+            lb.append(dotted)
+            self._spin(lb, el, "spin", "Spin (degrees per second)", -360, 360, default=0)
         elif t == "image":
             row = Adw.ActionRow(title="Picture, GIF or video", subtitle=os.path.basename(el.get("src", "")) or "none")
             b = Gtk.Button(label="Choose…", valign=Gtk.Align.CENTER)
@@ -572,6 +585,7 @@ class Editor(Adw.Window):
         author = Adw.EntryRow(title="Author", text=d.get("author", ""))
         author.connect("changed", lambda r: (d.__setitem__("author", r.get_text()), self._changed()))
         lb.append(author)
+        self._color(lb, d, "accent", "Accent color", default="accent")
         bg = d.setdefault("background", {})
         lb2 = self._group("Background")
         self._color(lb2, bg, "color", "Color", default="#09090d")

@@ -1,0 +1,203 @@
+{
+  "format": 1,
+  "id": "core",
+  "name": "Core",
+  "author": "LuxWave",
+  "version": "1.0",
+  "size": 480,
+  "description": "CPU temperature in a glowing ring, load ring inside, GPU / memory below.",
+  "accent": "#33e1ff",
+  "background": {
+    "color": "#07090d"
+  },
+  "elements": [
+    {
+      "type": "circle",
+      "x": 32,
+      "y": 35,
+      "radius": 4,
+      "color": "accent",
+      "pulse": {
+        "speed": 0.6,
+        "amount": 0.6
+      }
+    },
+    {
+      "type": "text",
+      "text": "{time:%H:%M:%S}",
+      "x": 44,
+      "y": 40,
+      "size": 13,
+      "font": "assets/JetBrainsMono.ttf",
+      "color": "#8b97a8",
+      "letter_spacing": 1
+    },
+    {
+      "type": "text",
+      "text": "{date:%a %d %b|upper}",
+      "x": 452,
+      "y": 40,
+      "size": 13,
+      "font": "assets/JetBrainsMono.ttf",
+      "color": "#8b97a8",
+      "align": "right",
+      "letter_spacing": 1
+    },
+    {
+      "type": "circle",
+      "x": 240,
+      "y": 230,
+      "radius": 172,
+      "fill": false,
+      "thickness": 2,
+      "color": "#1a2230",
+      "dash": [
+        1.5,
+        7
+      ],
+      "spin": 4
+    },
+    {
+      "type": "gauge",
+      "value": "cpu.temp",
+      "x": 240,
+      "y": 230,
+      "radius": 130,
+      "thickness": 14,
+      "start": -90,
+      "sweep": 360,
+      "min": 20,
+      "max": 100,
+      "color": "accent",
+      "track": "#141b26",
+      "glow": true
+    },
+    {
+      "type": "gauge",
+      "value": "cpu.load",
+      "x": 240,
+      "y": 230,
+      "radius": 113,
+      "thickness": 3,
+      "start": -90,
+      "sweep": 360,
+      "min": 0,
+      "max": 100,
+      "color": "#ffb347",
+      "track": "#141b26"
+    },
+    {
+      "type": "text",
+      "text": "CPU",
+      "x": 240,
+      "y": 163,
+      "size": 12,
+      "font": "assets/JetBrainsMono.ttf",
+      "color": "#8b97a8",
+      "align": "center",
+      "letter_spacing": 2.9
+    },
+    {
+      "type": "text",
+      "text": "{cpu.temp:.0f}",
+      "x": 232,
+      "y": 262,
+      "size": 104,
+      "font": "assets/SpaceGrotesk.ttf",
+      "color": "#e8eef5",
+      "weight": "bold",
+      "align": "center",
+      "value": "cpu.temp",
+      "letter_spacing": -4
+    },
+    {
+      "type": "text",
+      "text": "°",
+      "x": 295,
+      "y": 198,
+      "size": 30,
+      "font": "assets/SpaceGrotesk.ttf",
+      "color": "accent",
+      "weight": "bold"
+    },
+    {
+      "type": "text",
+      "text": "{cpu.load:.0f}% LOAD · {cpu.freq:.1f} GHz",
+      "x": 240,
+      "y": 288,
+      "size": 12,
+      "font": "assets/JetBrainsMono.ttf",
+      "color": "#ffb347",
+      "align": "center",
+      "letter_spacing": 1
+    },
+    {
+      "type": "text",
+      "text": "GPU",
+      "x": 28,
+      "y": 415,
+      "size": 11,
+      "font": "assets/JetBrainsMono.ttf",
+      "color": "#8b97a8",
+      "letter_spacing": 1.8,
+      "visible_if": "gpu.temp"
+    },
+    {
+      "type": "text",
+      "text": "{gpu.temp:.0f}°",
+      "x": 28,
+      "y": 446,
+      "size": 26,
+      "font": "assets/SpaceGrotesk.ttf",
+      "color": "#e8eef5",
+      "weight": "bold",
+      "visible_if": "gpu.temp"
+    },
+    {
+      "type": "text",
+      "text": "MEMORY",
+      "x": 240,
+      "y": 415,
+      "size": 11,
+      "font": "assets/JetBrainsMono.ttf",
+      "color": "#8b97a8",
+      "align": "center",
+      "letter_spacing": 1.8
+    },
+    {
+      "type": "text",
+      "text": "{ram.used:.0f}%",
+      "x": 240,
+      "y": 446,
+      "size": 26,
+      "font": "assets/SpaceGrotesk.ttf",
+      "color": "#e8eef5",
+      "weight": "bold",
+      "align": "center"
+    },
+    {
+      "type": "text",
+      "text": "GPU LOAD",
+      "x": 452,
+      "y": 415,
+      "size": 11,
+      "font": "assets/JetBrainsMono.ttf",
+      "color": "#8b97a8",
+      "align": "right",
+      "letter_spacing": 1.8,
+      "visible_if": "gpu.load"
+    },
+    {
+      "type": "text",
+      "text": "{gpu.load:.0f}%",
+      "x": 452,
+      "y": 446,
+      "size": 26,
+      "font": "assets/SpaceGrotesk.ttf",
+      "color": "#e8eef5",
+      "weight": "bold",
+      "align": "right",
+      "visible_if": "gpu.load"
+    }
+  ]
+}

@@ -10,6 +10,7 @@ import math
 import os
 import re
 import shutil
+import subprocess
 import time
 import zipfile
 
@@ -127,7 +128,8 @@ def flat_values(stats):
     """Stats.values (cpu_temp …) -> theme keys (cpu.temp …)."""
     return {"cpu.temp": stats.get("cpu_temp"), "cpu.load": stats.get("cpu_load"),
             "gpu.temp": stats.get("gpu_temp"), "gpu.load": stats.get("gpu_load"),
-            "gpu.name": stats.get("gpu_name") or None, "ram.used": stats.get("ram")}
+            "gpu.name": stats.get("gpu_name") or None, "ram.used": stats.get("ram"),
+            "cpu.freq": stats.get("cpu_freq")}
 
 
 def _hex(c):
@@ -151,18 +153,24 @@ def temp_color(t):
 
 
 _PLACEHOLDER = re.compile(r"\{([a-z_.]+)(?::([^}|]*))?(?:\|(upper|lower))?\}")
-_fonts_loaded = set()
+_fonts_loaded = {}
 
 
 def _load_font(path):
-    """Make a theme's TTF/OTF available to cairo by family name (fontconfig app font)."""
-    if path in _fonts_loaded:
-        return
-    lib = ctypes.util.find_library("fontconfig")
-    if lib:
-        fc = ctypes.CDLL(lib)
-        fc.FcConfigAppFontAddFile(None, path.encode())
-    _fonts_loaded.add(path)
+    """Make a theme's TTF/OTF available to cairo (fontconfig app font). Returns its family name."""
+    if path not in _fonts_loaded:
+        lib = ctypes.util.find_library("fontconfig")
+        if lib:
+            ctypes.CDLL(lib).FcConfigAppFontAddFile(None, path.encode())
+        family = os.path.splitext(os.path.basename(path))[0].split("-")[0].split("[")[0]
+        try:
+            out = subprocess.run(["fc-scan", "--format", "%{family[0]}\\n", path], capture_output=True, text=True,
+                                 timeout=5, stdin=subprocess.DEVNULL).stdout.split("\n")[0].strip()
+            family = out or family
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        _fonts_loaded[path] = family
+    return _fonts_loaded[path]
 
 
 class Renderer:
@@ -191,7 +199,8 @@ class Renderer:
     def _color(self, spec, value=None, default="#ffffff"):
         spec = spec or default
         if spec == "accent":
-            return (*self.accent, 1.0)
+            own = self.theme.data.get("accent")             # a theme may fix its accent; else lighting color
+            return _hex(own) if isinstance(own, str) and own.startswith("#") else (*self.accent, 1.0)
         if spec == "temperature":
             return (*temp_color(value), 1.0)
         return _hex(spec)
@@ -304,9 +313,7 @@ class Renderer:
         font = el.get("font", "sans-serif")
         if font.lower().endswith((".ttf", ".otf")):
             try:
-                path = self.theme.asset(font)
-                _load_font(path)
-                font = os.path.splitext(os.path.basename(path))[0].split("-")[0]
+                font = _load_font(self.theme.asset(font))
             except ThemeError:
                 font = "sans-serif"
         weight = cairo.FONT_WEIGHT_BOLD if el.get("weight") == "bold" else cairo.FONT_WEIGHT_NORMAL
@@ -314,17 +321,26 @@ class Renderer:
         cr.set_font_size(float(el.get("size", 20)))
         s = self._format(str(el.get("text", "")), values)
         ext = cr.text_extents(s)
+        spacing = float(el.get("letter_spacing", 0))
+        width = ext.width + spacing * max(0, len(s) - 1)
         x, y = float(el.get("x", 0)), float(el.get("y", 0))
         align = el.get("align", "left")
         if align == "center":
-            x -= ext.width / 2 + ext.x_bearing
+            x -= width / 2 + ext.x_bearing
         elif align == "right":
-            x -= ext.width + ext.x_bearing
+            x -= width + ext.x_bearing
         r, g, b, a = self._color(el.get("color"), values.get(el.get("value")))
         cr.set_source_rgba(r, g, b, a * alpha)
-        cr.move_to(x, y)
-        cr.show_text(s)
-        self.boxes[i] = (x + ext.x_bearing, y + ext.y_bearing, ext.width, ext.height)
+        if spacing:
+            cx = x
+            for ch in s:                                   # cairo has no tracking: place letters one by one
+                cr.move_to(cx, y)
+                cr.show_text(ch)
+                cx += cr.text_extents(ch).x_advance + spacing
+        else:
+            cr.move_to(x, y)
+            cr.show_text(s)
+        self.boxes[i] = (x + ext.x_bearing, y + ext.y_bearing, width, ext.height)
 
     def _paint_color(self, cr, spec, value, x0, x1, y, alpha):
         import cairo
@@ -419,16 +435,45 @@ class Renderer:
         w, h = float(el.get("w", 200)), float(el.get("h", 10))
         self.boxes[i] = (x, y, w, h)
         tr = self._color(el.get("track"), default="#ffffff14")
+        v = self._value(el.get("value"), values, el.get("smoothing"), f"b{i}")
+        frac = self._frac(el, v)
+        n = int(el.get("segments", 0))
+        if n > 1:                                        # level-meter style: separate blocks
+            gap = float(el.get("gap", 3))
+            sw = (w - gap * (n - 1)) / n
+            lo, hi = float(el.get("min", 0)), float(el.get("max", 100))
+            for k in range(n):
+                level = lo + (hi - lo) * (k + 1) / n    # the value this block stands for
+                if k < round(frac * n):
+                    spec = el.get("color", "accent")
+                    for key in ("warn", "danger"):
+                        if el.get(key) is not None and level > float(el[key]):
+                            spec = el.get(f"{key}_color", "#ffb02e" if key == "warn" else "#ff4d4d")
+                    c = self._color(spec if isinstance(spec, str) else "accent", v, "accent")
+                else:
+                    c = tr
+                cr.set_source_rgba(c[0], c[1], c[2], c[3] * alpha)
+                self._box(cr, x + k * (sw + gap), y, sw, h, float(el.get("corner", 2)))
+                cr.fill()
+            return
         cr.set_source_rgba(tr[0], tr[1], tr[2], tr[3] * alpha)
         self._round_rect(cr, x, y, w, h)
         cr.fill()
-        v = self._value(el.get("value"), values, el.get("smoothing"), f"b{i}")
-        frac = self._frac(el, v)
         if frac <= 0:
             return
         self._paint_color(cr, el.get("color", "accent"), v, x, x + w, y, alpha)
         self._round_rect(cr, x, y, max(w * frac, h), h)
         cr.fill()
+
+    @staticmethod
+    def _box(cr, x, y, w, h, r):
+        r = max(0.0, min(r, w / 2, h / 2))
+        cr.new_sub_path()
+        cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+        cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+        cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+        cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
+        cr.close_path()
 
     def _draw_image(self, cr, el, alpha=1.0):
         surf = self._image(el.get("src", ""))
@@ -456,11 +501,15 @@ class Renderer:
         self.boxes[i] = (cx - r, cy - r, 2 * r, 2 * r)
         c = self._color(el.get("color"), values.get(el.get("value")), "accent")
         cr.set_source_rgba(c[0], c[1], c[2], c[3] * alpha)
-        cr.arc(cx, cy, r, 0, 2 * math.pi)
+        spin = math.radians(float(el.get("spin", 0)) * t)    # degrees per second
+        cr.arc(cx, cy, r, spin, spin + 2 * math.pi)
         if el.get("fill", True):
             cr.fill()
         else:
             cr.set_line_width(float(el.get("thickness", 4)))
+            if el.get("dash"):                               # e.g. [2, 8]: dotted ring
+                cr.set_dash([float(d) for d in el["dash"]])
+                cr.set_line_cap(1)                           # round dots
             cr.stroke()
 
 

@@ -1,0 +1,117 @@
+{
+  "format": 1,
+  "id": "stack",
+  "name": "Stack",
+  "author": "LuxWave",
+  "version": "1.0",
+  "size": 480,
+  "description": "A big stacked clock — hour in white, minutes in your accent color.",
+  "accent": "#33e1ff",
+  "background": {
+    "color": "#07090d"
+  },
+  "elements": [
+    {
+      "type": "text",
+      "text": "{date:%A %d %B|upper}",
+      "x": 32,
+      "y": 46,
+      "size": 12,
+      "font": "assets/JetBrainsMono.ttf",
+      "color": "#8b97a8",
+      "letter_spacing": 2
+    },
+    {
+      "type": "circle",
+      "x": 442,
+      "y": 40,
+      "radius": 4,
+      "color": "accent",
+      "pulse": {
+        "speed": 0.5,
+        "amount": 0.7
+      }
+    },
+    {
+      "type": "text",
+      "text": "{time:%H}",
+      "x": 31,
+      "y": 228,
+      "size": 172,
+      "font": "assets/SpaceGrotesk.ttf",
+      "color": "#e8eef5",
+      "weight": "bold",
+      "letter_spacing": -8
+    },
+    {
+      "type": "text",
+      "text": "{time:%M}",
+      "x": 31,
+      "y": 376,
+      "size": 172,
+      "font": "assets/SpaceGrotesk.ttf",
+      "color": "accent",
+      "weight": "bold",
+      "letter_spacing": -8
+    },
+    {
+      "type": "text",
+      "text": "CPU",
+      "x": 32,
+      "y": 443,
+      "size": 14,
+      "font": "assets/JetBrainsMono.ttf",
+      "color": "#8b97a8"
+    },
+    {
+      "type": "text",
+      "text": "{cpu.temp:.0f}°C",
+      "x": 68,
+      "y": 443,
+      "size": 14,
+      "font": "assets/JetBrainsMono.ttf",
+      "color": "#e8eef5",
+      "weight": "bold"
+    },
+    {
+      "type": "text",
+      "text": "GPU",
+      "x": 204,
+      "y": 443,
+      "size": 14,
+      "font": "assets/JetBrainsMono.ttf",
+      "color": "#8b97a8",
+      "visible_if": "gpu.temp"
+    },
+    {
+      "type": "text",
+      "text": "{gpu.temp:.0f}°C",
+      "x": 240,
+      "y": 443,
+      "size": 14,
+      "font": "assets/JetBrainsMono.ttf",
+      "color": "#e8eef5",
+      "weight": "bold",
+      "visible_if": "gpu.temp"
+    },
+    {
+      "type": "text",
+      "text": "RAM",
+      "x": 376,
+      "y": 443,
+      "size": 14,
+      "font": "assets/JetBrainsMono.ttf",
+      "color": "#8b97a8"
+    },
+    {
+      "type": "text",
+      "text": "{ram.used:.0f}%",
+      "x": 410,
+      "y": 443,
+      "size": 14,
+      "font": "assets/JetBrainsMono.ttf",
+      "color": "#e8eef5",
+      "weight": "bold"
+    }
+  ]
+}

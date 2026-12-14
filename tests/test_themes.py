@@ -158,3 +158,33 @@ def test_gif_and_video_animate(tmp_path):
     r.draw(cairo.Context(surf), 480, {}, 0)
     assert not r.clips                                    # removed from the design -> decoder stopped
     r.close()
+
+
+def test_new_builtins_use_their_bundled_fonts_and_accent():
+    from luxwave.themes import _load_font
+    for tid in ("core", "telemetry", "stack"):
+        t = themes.get_theme(tid)
+        assert t.builtin and t.data["accent"] == "#33e1ff"
+        r, _ = draw(t)
+        assert r.boxes, tid
+    folder = themes.get_theme("core").folder
+    assert _load_font(os.path.join(folder, "assets/SpaceGrotesk.ttf")) == "Space Grotesk"   # not a run-together name
+
+
+def test_segments_dash_spacing_and_theme_accent():
+    th = Theme("/", data={"format": 1, "accent": "#ff0000", "background": {"color": "#000000"}, "elements": [
+        {"type": "bar", "value": "cpu.temp", "x": 0, "y": 0, "w": 480, "h": 20, "segments": 10, "gap": 4,
+         "min": 0, "max": 100, "warn": 50, "danger": 80, "warn_color": "#ffff00", "danger_color": "#0000ff",
+         "color": "accent", "smoothing": 0},
+        {"type": "circle", "x": 240, "y": 300, "radius": 100, "fill": False, "dash": [2, 8], "spin": 30},
+        {"type": "text", "text": "ABC", "x": 10, "y": 200, "size": 20, "letter_spacing": 10}]})
+    r, surf = draw(th, values={"cpu.temp": 100.0})
+    px = lambda x, y: tuple(surf.get_data()[y * surf.get_stride() + x * 4: y * surf.get_stride() + x * 4 + 3])  # noqa: E731
+    assert px(20, 10) == (0, 0, 255)            # first block: theme accent red (BGR)
+    assert px(250, 10) == (0, 255, 255)         # above warn: yellow
+    assert px(450, 10) == (255, 0, 0)           # above danger: blue
+    assert px(46, 10) == (0, 0, 0)              # gap between blocks
+    plain = Renderer(Theme("/", data={"format": 1, "elements": [{"type": "text", "text": "ABC", "size": 20}]}))
+    s2 = cairo.ImageSurface(cairo.FORMAT_RGB24, 480, 480)
+    plain.draw(cairo.Context(s2), 480, {}, 0)
+    assert r.boxes[2][2] > plain.boxes[0][2] + 15  # letter spacing widens the text

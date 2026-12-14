@@ -55,7 +55,7 @@ class Stats:
 
     def __init__(self):
         self.values = {"cpu_temp": None, "cpu_load": 0.0, "gpu_temp": None, "gpu_load": None,
-                       "ram": 0.0, "gpu_name": ""}
+                       "ram": 0.0, "gpu_name": "", "cpu_freq": None}
         self._cpu_temp = _cpu_temp_path()
         self._nvidia = shutil.which("nvidia-smi")
         self._amd = None if self._nvidia else _amd_gpu()
@@ -78,6 +78,10 @@ class Stats:
         v = dict(self.values)
         if self._cpu_temp:
             v["cpu_temp"] = int(_read(self._cpu_temp, "0")) / 1000
+        freqs = [int(x) for x in (_read(p) for p in glob.glob("/sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq"))
+                 if x and x.isdigit()]
+        if freqs:
+            v["cpu_freq"] = max(freqs) / 1e6                    # GHz, fastest core (what boost clocks show)
         with open("/proc/stat") as f:
             parts = [int(x) for x in f.readline().split()[1:]]
         idle, total = parts[3] + parts[4], sum(parts)

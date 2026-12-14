@@ -28,6 +28,7 @@ Install: LuxWave → AIO screen → **Import theme…**, or copy the folder to `
   "author": "you",
   "version": "1.0",
   "size": 480,
+  "accent": "#33e1ff",            // optional: fixed accent; leave out to follow the lighting color
   "background": { "color": "#09090d", "image": "assets/bg.png",
                   "glow": { "color": "accent", "strength": 0.28, "speed": 0.25 } },
   "elements": [ … drawn in order, later ones on top … ]
@@ -46,6 +47,7 @@ Coordinates are in that design space, origin top-left.
 | Key | Meaning |
 |---|---|
 | `cpu.temp`, `cpu.load` | CPU temperature °C, load % |
+| `cpu.freq` | CPU clock, GHz (fastest core) |
 | `gpu.temp`, `gpu.load`, `gpu.name` | GPU temperature °C, load %, short name |
 | `ram.used` | memory in use % |
 | `time`, `date` | use in text with a format, see below |
@@ -64,11 +66,11 @@ that value is missing — e.g. hide GPU gauge on machines without a GPU).
 
 | type | fields |
 |---|---|
-| `text` | `text`, `size`, `font` (family or `assets/…ttf`), `weight` (`normal`/`bold`), `color`, `align` (`left`/`center`/`right`) |
+| `text` | `text`, `size`, `font` (family or `assets/…ttf`), `weight` (`normal`/`bold`), `color`, `align` (`left`/`center`/`right`), `letter_spacing` (px, may be negative) |
 | `gauge` | `value`, `min`, `max`, `radius`, `thickness`, `start` (deg, 0 = right, clockwise), `sweep` (deg), `track` (color), `color` (color, or `{"from": c1, "to": c2}` gradient), `glow` (true/false), `smoothing` (0–1), `show_value` (number in the middle), `label` (caption under it; default from `value`), `text_color` |
-| `bar` | `value`, `min`, `max`, `w`, `h`, `track`, `color`, `smoothing` |
+| `bar` | `value`, `min`, `max`, `w`, `h`, `track`, `color`, `smoothing`; level meter: `segments` (count), `gap`, `corner`, `warn` / `danger` (values above which lit blocks turn `warn_color` / `danger_color`, default amber / red) |
 | `image` | `src` (`assets/…`; a GIF or video loops on its own), `w`, `h`, `fit` (`cover`/`contain`) |
-| `circle` | `radius`, `color`, `fill` (true) or `thickness` |
+| `circle` | `radius`, `color`, `fill` (true) or `thickness`; `dash` (e.g. `[1.5, 7]` = dotted ring), `spin` (degrees per second) |
 
 ### Animation
 Any element may have `"pulse": {"speed": 1.5, "amount": 0.15}` (opacity breathing). Values with `smoothing`
@@ -76,3 +78,7 @@ glide toward new readings instead of jumping (0 = instant, 0.9 = very smooth; de
 
 ## Planned (not in v1 yet)
 More value keys (fan/pump RPM, network, disk), per-element rotation/scaling animations.
+
+## Fonts
+Bundle `.ttf`/`.otf` files in `assets/` and reference them in `font`. Variable fonts work (bold uses the
+font's Bold instance). Include the font's license file (e.g. `OFL.txt`) next to it when you share a theme.
