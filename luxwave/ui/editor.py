@@ -1,5 +1,6 @@
 """Screen theme editor: drag elements on a live canvas, edit properties, see it on the real screen."""
 import copy
+import json
 import os
 import time
 
@@ -7,12 +8,13 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, GLib, Gtk  # noqa: E402
 
 from .. import engine  # noqa: E402
 from ..sensors import Stats  # noqa: E402
 from ..themes import Renderer, export_theme, flat_values, save_theme  # noqa: E402
 from ..themes import screens  # noqa: E402
+from . import widgets  # noqa: E402
 from .snap import snap  # noqa: E402
 from .util import copy_into, hex_rgba, pick_file, rgba_hex  # noqa: E402
 
@@ -40,7 +42,7 @@ NEW = {
 }
 KIND_NAMES = {"text": "Text", "gauge": "Gauge", "bar": "Bar", "circle": "Circle",
               "image": "Picture / GIF / video"}
-ICONS = {"text": "format-text-bold-symbolic", "gauge": "speedometer-symbolic", "bar": "view-continuous-symbolic",
+ICONS = {"text": "format-text-bold-symbolic", "gauge": "power-profile-performance-symbolic", "bar": "view-continuous-symbolic",
          "circle": "media-record-symbolic", "image": "image-x-generic-symbolic"}
 
 
@@ -91,59 +93,62 @@ class Editor(Adw.Window):
         self.screen = screens.get(screens.FOR_DRIVER.get(screen_id.split(":")[0], screens.DEFAULT))
         self._px = None
 
-        tv = Adw.ToolbarView()
-        hb = Adw.HeaderBar()
-        live = Gtk.Box(spacing=8)
-        live.append(Gtk.Label(label="Show on AIO screen"))
-        self.live = Gtk.Switch(valign=Gtk.Align.CENTER)
-        self.live.connect("notify::active", self._toggle_live)
-        live.append(self.live)
-        hb.pack_start(live)
-        exp = Gtk.Button(label="Export…", tooltip_text="Save a shareable .lxtheme file")
-        exp.connect("clicked", lambda *_: self._export())
-        hb.pack_end(exp)
-        hb.pack_end(self._view_menu())
-        names = [f"{s.name} · {s.inches}\" {s.shape} · {s.w}×{s.h}" for s in screens.SCREENS]
-        pick = Gtk.DropDown(model=Gtk.StringList.new(names), tooltip_text="Preview how the theme looks on other AIO screens")
-        pick.set_selected([s.id for s in screens.SCREENS].index(self.screen.id))
-        pick.connect("notify::selected", lambda d, _p: self._set_screen(screens.SCREENS[d.get_selected()]))
-        prev = Gtk.Box(spacing=6)
-        prev.append(Gtk.Label(label="Preview on", css_classes=["dim-label"]))
-        prev.append(pick)
-        hb.set_title_widget(prev)
-        tv.add_top_bar(hb)
+        self._history, self._future = [json.dumps(theme.data)], []
+        self.set_default_size(1500, 940)
 
-        body = Gtk.Box()
+        # top toolbar: name · add tools · undo/redo · export
+        top = Gtk.Box(spacing=12, css_classes=["topbar"])
+        logo = Gtk.Box(spacing=10, css_classes=["logo"], margin_top=0, margin_bottom=0)
+        logo.append(Gtk.Box(css_classes=["logo-mark"], valign=Gtk.Align.CENTER))
+        logo.append(Gtk.Label(label="Theme studio"))
+        top.append(logo)
+        self.name_chip = widgets.chip(f"{GLib.markup_escape_text(theme.name)} · saved")
+        top.append(self.name_chip)
+        top.append(Gtk.Box(hexpand=True))
+        strip = Gtk.Box(spacing=4, css_classes=["toolstrip"])
+        for kind in ("text", "gauge", "bar", "circle", "image"):
+            b = Gtk.Button(icon_name=ICONS[kind], css_classes=["tool"], tooltip_text=f"Add {KIND_NAMES[kind].lower()}")
+            b.connect("clicked", lambda *_, k=kind: self._add(k))
+            strip.append(b)
+        top.append(strip)
+        top.append(Gtk.Box(hexpand=True))
+        for icon, tip, fn in (("edit-undo-symbolic", "Undo (Ctrl+Z)", self.undo),
+                              ("edit-redo-symbolic", "Redo (Ctrl+Shift+Z)", self.redo)):
+            b = Gtk.Button(icon_name=icon, css_classes=["tool"], tooltip_text=tip)
+            b.connect("clicked", lambda *_, fn=fn: fn())
+            top.append(b)
+        exp = Gtk.Button(label="Export .lxtheme", css_classes=["lux"], valign=Gtk.Align.CENTER,
+                         tooltip_text="Save a shareable .lxtheme file")
+        exp.connect("clicked", lambda *_: self._export())
+        top.append(exp)
+        top.append(Gtk.WindowControls(side=Gtk.PackType.END, valign=Gtk.Align.CENTER))
+
+        body = Gtk.Box(vexpand=True)
         # layers
-        left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, width_request=250,
-                       margin_top=12, margin_bottom=12, margin_start=12)
-        add = Gtk.MenuButton(label="Add element", css_classes=["suggested-action", "pill"])
-        menu = Gio.Menu()
-        for kind in NEW:
-            menu.append(KIND_NAMES[kind], f"editor.add::{kind}")
-        add.set_menu_model(menu)
-        act = Gio.SimpleAction.new("add", GLib.VariantType.new("s"))
-        act.connect("activate", lambda _a, v: self._add(v.get_string()))
-        grp = Gio.SimpleActionGroup()
-        grp.add_action(act)
-        self.insert_action_group("editor", grp)
-        left.append(add)
-        bgb = Gtk.Button(label="Background…", css_classes=["pill"],
-                         tooltip_text="Background color, picture, GIF or video")
-        bgb.connect("clicked", lambda *_: self._select(None))
-        left.append(bgb)
-        self.layers = Gtk.ListBox(css_classes=["boxed-list"])
+        left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, css_classes=["side-panel"], hexpand=False)
+        left.set_size_request(270, -1)
+        left.append(Gtk.Label(label="LAYERS", xalign=0, css_classes=["section-title"], margin_top=0))
+        self.layers = Gtk.ListBox(css_classes=["layers"])
         self.layers.connect("row-selected", self._layer_selected)
-        left.append(Gtk.ScrolledWindow(child=self.layers, vexpand=True))
+        left.append(Gtk.ScrolledWindow(child=self.layers, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                       propagate_natural_width=False))
         tools = Gtk.Box(spacing=6, halign=Gtk.Align.CENTER)
         for icon, tip, fn in (("go-up-symbolic", "Bring forward", lambda: self._move(1)),
                               ("go-down-symbolic", "Send backward", lambda: self._move(-1)),
-                              ("edit-copy-symbolic", "Duplicate", self._dup),
+                              ("edit-copy-symbolic", "Duplicate (Ctrl+D)", self._dup),
                               ("user-trash-symbolic", "Delete", self._delete)):
-            b = Gtk.Button(icon_name=icon, tooltip_text=tip, css_classes=["circular"])
+            b = Gtk.Button(icon_name=icon, tooltip_text=tip, css_classes=["flat", "circular"])
             b.connect("clicked", lambda *_, fn=fn: fn())
             tools.append(b)
         left.append(tools)
+        left.append(Gtk.Label(label="BACKGROUND", xalign=0, css_classes=["section-title"]))
+        bgb = Gtk.Button(css_classes=["layer-btn"], tooltip_text="Background color, picture, GIF or video")
+        bgrow = Gtk.Box(spacing=10)
+        bgrow.append(Gtk.Image(icon_name="image-x-generic-symbolic", css_classes=["layer-icon"]))
+        bgrow.append(Gtk.Label(label="Background & glow", xalign=0, hexpand=True))
+        bgb.set_child(bgrow)
+        bgb.connect("clicked", lambda *_: self._select(None))
+        left.append(bgb)
         body.append(left)
 
         # canvas
@@ -161,19 +166,80 @@ class Editor(Adw.Window):
         self.canvas.set_focusable(True)
         keys = Gtk.EventControllerKey()
         keys.connect("key-pressed", self._key)
-        self.canvas.add_controller(keys)
+        self.add_controller(keys)
         body.append(self.canvas)
 
-        # properties
-        self.props = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10,
-                             margin_top=12, margin_bottom=12, margin_end=12, margin_start=6)
-        sc = Gtk.ScrolledWindow(child=self.props, width_request=340, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        # inspector
+        self.props = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin_top=4)
+        sc = Gtk.ScrolledWindow(child=self.props, hscrollbar_policy=Gtk.PolicyType.NEVER, css_classes=["side-panel"],
+                                hexpand=False, propagate_natural_width=False)
+        sc.set_size_request(350, -1)
         body.append(sc)
-        tv.set_content(body)
-        self.set_content(tv)
+
+        # bottom bar: preview on · grid · snap · guides · live on pump
+        bottom = Gtk.Box(spacing=10, css_classes=["bottombar"])
+        bottom.append(Gtk.Label(label="PREVIEW ON", css_classes=["section-title"], margin_top=0))
+        names = [f"{s.name} · {s.inches}\" {s.shape} · {s.w}×{s.h}" for s in screens.SCREENS]
+        pick = Gtk.DropDown(model=Gtk.StringList.new(names), tooltip_text="Preview how the theme looks on other AIO screens")
+        pick.set_selected([s.id for s in screens.SCREENS].index(self.screen.id))
+        pick.connect("notify::selected", lambda d, _p: self._set_screen(screens.SCREENS[d.get_selected()]))
+        bottom.append(pick)
+        for key, label in (("show_grid", "▦ grid"), ("snap_grid", "⌗ snap to grid"), ("guides", "◎ smart guides")):
+            t = Gtk.ToggleButton(label=label, css_classes=["seg-chip"], active=self.view[key])
+            t.connect("toggled", lambda b, key=key: self._set_view(key, b.get_active()))
+            bottom.append(t)
+        bottom.append(self._view_menu())
+        bottom.append(Gtk.Box(hexpand=True))
+        bottom.append(Gtk.Label(label="Live on pump", css_classes=["mono"]))
+        self.live = Gtk.Switch(valign=Gtk.Align.CENTER)
+        self.live.connect("notify::active", self._toggle_live)
+        bottom.append(self.live)
+
+        main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        main.append(Gtk.WindowHandle(child=top))
+        main.append(body)
+        main.append(bottom)
+        backdrop = widgets.Backdrop(tuple(accent)[:3])
+        backdrop.glow = (0.5, 0.5)
+        overlay = Gtk.Overlay(child=backdrop)
+        overlay.add_overlay(main)
+        self.set_content(overlay)
         self.connect("close-request", self._close)
         self._refresh_layers()
         self._show_props()
+
+    # ---------- undo / redo ----------
+    def _remember(self):
+        snap = json.dumps(self.theme.data)
+        if snap != self._history[-1]:
+            self._history.append(snap)
+            del self._history[:-100]
+            self._future.clear()
+
+    def _restore(self, snap):
+        self.theme.data.clear()
+        self.theme.data.update(json.loads(snap))
+        self.renderer.images.clear()
+        self.sel = None
+        save_theme(self.theme)
+        self._refresh_layers()
+        self._show_props()
+
+    def undo(self):
+        self._remember()
+        if len(self._history) > 1:
+            self._future.append(self._history.pop())
+            self._restore(self._history[-1])
+
+    def redo(self):
+        if self._future:
+            self._history.append(self._future.pop())
+            self._restore(self._history[-1])
+
+    def _set_view(self, key, value):
+        self.view[key] = value
+        self.store.data["editor"] = dict(self.view)
+        self.store.save()
 
     # ---------- data helpers ----------
     @property
@@ -188,6 +254,7 @@ class Editor(Adw.Window):
     def _save(self):
         self._save_timer = 0
         save_theme(self.theme)
+        self._remember()
         return False
 
     def _changed(self, refresh_layers=False):
@@ -198,15 +265,24 @@ class Editor(Adw.Window):
     # ---------- canvas ----------
     def _geom(self, w, h):
         design = float(self.theme.data.get("size") or 480)
-        _frame, (ox, oy, side) = screens.layout(self.screen, w, h)
+        _frame, (ox, oy, side) = screens.layout(self.screen, w, h, margin=64)
         return ox, oy, side, side / design
 
     def _draw(self, _a, cr, w, h):
         import cairo
         ox, oy, side, k = self._geom(w, h)
-        (fx, fy, fw, fh), _sq = screens.layout(self.screen, w, h)
-        cr.set_source_rgb(0.05, 0.05, 0.07)
-        cr.paint()
+        (fx, fy, fw, fh), _sq = screens.layout(self.screen, w, h, margin=64)
+        # the pump's bezel around the screen
+        pad = 26
+        bez = cairo.LinearGradient(0, fy - pad, 0, fy + fh + pad)
+        bez.add_color_stop_rgb(0, 0.125, 0.137, 0.176)
+        bez.add_color_stop_rgb(1, 0.047, 0.051, 0.07)
+        if self.screen.shape == "round":
+            cr.arc(fx + fw / 2, fy + fh / 2, min(fw, fh) / 2 + pad, 0, 6.2832)
+        else:
+            widgets.rounded(cr, fx - pad, fy - pad, fw + 2 * pad, fh + 2 * pad, 36)
+        cr.set_source(bez)
+        cr.fill()
         # the screen itself: black where the square design doesn't reach (rectangular screens)
         cr.set_source_rgb(0, 0, 0)
         cr.rectangle(fx, fy, fw, fh)
@@ -223,7 +299,8 @@ class Editor(Adw.Window):
         cr.save()
         cr.scale(side / px, side / px)
         cr.set_source_surface(self._px, 0, 0)
-        cr.get_source().set_filter(cairo.FILTER_NEAREST if side / px >= 1.5 else cairo.FILTER_GOOD)
+        # low-resolution screens look as blocky as they really are; full-resolution ones stay smooth
+        cr.get_source().set_filter(cairo.FILTER_NEAREST if px < 400 and side / px >= 1.5 else cairo.FILTER_GOOD)
         cr.paint()
         cr.restore()
         if self.view["show_grid"]:
@@ -262,12 +339,27 @@ class Editor(Adw.Window):
         cr.set_line_width(2)
         cr.stroke()
         if self.sel is not None and self.sel in self.renderer.boxes:
-            x, y, bw, bh = self.renderer.boxes[self.sel]
-            cr.set_source_rgba(1, 1, 1, 0.9)
+            x, y, bw, bh = self._sel_rect()
+            ar, ag, ab = self.renderer.accent
+            cr.set_source_rgba(min(1, ar + 0.3), min(1, ag + 0.3), min(1, ab + 0.1), 0.95)
             cr.set_line_width(1.5)
-            cr.set_dash([5, 4])
-            cr.rectangle(ox + x * k - 4, oy + y * k - 4, bw * k + 8, bh * k + 8)
+            cr.rectangle(x, y, bw, bh)
             cr.stroke()
+            for hx, hy in self._handles():                  # resize handles
+                cr.rectangle(hx - 5, hy - 5, 10, 10)
+                cr.set_source_rgb(1, 1, 1)
+                cr.fill_preserve()
+                cr.set_source_rgb(ar, ag, ab)
+                cr.set_line_width(1.5)
+                cr.stroke()
+            el = self.elements[self.sel]
+            _bx, _by, dw, dh = self.renderer.boxes[self.sel]
+            tag = f"{layer_name(el)} · {dw:.0f} × {dh:.0f}"
+            tw, th = widgets.text(cr, tag, 0, -100, 11, widgets.MONO)       # measure
+            widgets.rounded(cr, x, y - th - 12, tw + 14, th + 6, 5)
+            cr.set_source_rgb(ar, ag, ab)
+            cr.fill()
+            widgets.text(cr, tag, x + 7, y - th - 9, 11, widgets.MONO, rgba=(1, 1, 1, 1))
 
     def _hit(self, px, py):
         w, h = self.canvas.get_width(), self.canvas.get_height()
@@ -283,7 +375,48 @@ class Editor(Adw.Window):
         self.canvas.grab_focus()
         self._select(self._hit(x, y))
 
+    def _sel_rect(self):
+        """The selected element's box on screen (canvas pixels), with a little breathing room."""
+        ox, oy, _side, k = self._geom(self.canvas.get_width(), self.canvas.get_height())
+        x, y, bw, bh = self.renderer.boxes[self.sel]
+        return ox + x * k - 6, oy + y * k - 6, bw * k + 12, bh * k + 12
+
+    def _handles(self):
+        x, y, w, h = self._sel_rect()
+        return [(x, y), (x + w, y), (x, y + h), (x + w, y + h)]
+
+    def _resize_begin(self, px, py):
+        if self.sel is None or self.sel not in self.renderer.boxes:
+            return False
+        for n, (hx, hy) in enumerate(self._handles()):
+            if abs(px - hx) < 9 and abs(py - hy) < 9:
+                el = self.elements[self.sel]
+                self._resizing = (n, dict(el), self.renderer.boxes[self.sel])
+                return True
+        return False
+
+    def _resize_update(self, dx, dy):
+        n, start, box = self._resizing
+        _, _, _, k = self._geom(self.canvas.get_width(), self.canvas.get_height())
+        sx = (1 if n in (1, 3) else -1) * dx / k                 # growing outward is positive
+        sy = (1 if n in (2, 3) else -1) * dy / k
+        el = self.elements[self.sel]
+        t = el["type"]
+        grow = max(0.1, 1 + max(sx / max(box[2], 1), sy / max(box[3], 1)))
+        if t == "text":
+            el["size"] = max(6, round(float(start.get("size", 20)) * grow))
+        elif t in ("gauge", "circle"):
+            el["radius"] = max(5, round(float(start.get("radius", 50)) * grow))
+            if t == "gauge":
+                el["thickness"] = max(1, round(float(start.get("thickness", 14)) * grow))
+        else:
+            el["w"] = max(4, round(float(start.get("w", 100)) + sx))
+            el["h"] = max(2, round(float(start.get("h", 100)) + sy))
+
     def _drag_begin(self, _g, x, y):
+        self._resizing = None
+        if self._resize_begin(x, y):
+            return
         i = self._hit(x, y)
         self._drag_origin = None
         if i is not None:
@@ -292,6 +425,9 @@ class Editor(Adw.Window):
             self._drag_origin = (float(el.get("x", 0)), float(el.get("y", 0)), self.renderer.boxes.get(i))
 
     def _drag_update(self, g, dx, dy):
+        if getattr(self, "_resizing", None):
+            self._resize_update(dx, dy)
+            return
         if self._drag_origin is None or self.sel is None:
             return
         _, _, _, k = self._geom(self.canvas.get_width(), self.canvas.get_height())
@@ -312,13 +448,20 @@ class Editor(Adw.Window):
 
     def _drag_end(self, *_):
         self._guides = []
+        if getattr(self, "_resizing", None):
+            self._resizing = None
+            self._show_props()
         self._schedule_save()
 
     def _key(self, _c, keyval, _code, state):
-        """Arrow keys nudge (Shift = 10 px), Delete removes, Ctrl+D duplicates."""
-        if self.sel is None:
-            return False
+        """Arrow keys nudge (Shift = 10 px), Delete removes, Ctrl+D duplicates, Ctrl+Z / Ctrl+Shift+Z undo / redo."""
         name = Gdk.keyval_name(keyval)
+        ctrl = state & Gdk.ModifierType.CONTROL_MASK
+        if ctrl and name in ("z", "Z"):
+            (self.redo if state & Gdk.ModifierType.SHIFT_MASK else self.undo)()
+            return True
+        if self.sel is None or isinstance(self.get_focus(), (Gtk.Text, Gtk.Entry)):
+            return False
         step = 10 if state & Gdk.ModifierType.SHIFT_MASK else 1
         moves = {"Left": (-step, 0), "Right": (step, 0), "Up": (0, -step), "Down": (0, step)}
         if name in moves:
@@ -374,13 +517,37 @@ class Editor(Adw.Window):
         self.layers.remove_all()
         for i in reversed(range(len(self.elements))):           # top of list = drawn last = on top
             el = self.elements[i]
-            row = Adw.ActionRow(title=self._label(el), subtitle=el["type"].capitalize(), use_markup=False)
-            row.add_prefix(Gtk.Image(icon_name=ICONS.get(el["type"], "applications-graphics-symbolic")))
+            row = Gtk.ListBoxRow()
+            line = Gtk.Box(spacing=10)
+            line.append(Gtk.Image(icon_name=ICONS.get(el["type"], "applications-graphics-symbolic"),
+                                  css_classes=["layer-icon"]))
+            line.append(Gtk.Label(label=self._label(el), xalign=0, hexpand=True, ellipsize=3))
+            live = self._live_hint(el)
+            if live:
+                line.append(Gtk.Label(label=live, css_classes=["mono", "dim", "layer-live"]))
+            row.set_child(line)
             row.index = i
             self.layers.append(row)
             if i == self.sel:
                 self.layers.select_row(row)
         self._building = False
+
+    def _live_hint(self, el):
+        """'live · 47°' for layers that show a reading, or a hint like 'spin'."""
+        import re
+        keys = [el["value"]] if el.get("value") and el["type"] in ("gauge", "bar") else \
+            re.findall(r"\{([a-z_.0-9]+)", el.get("text", ""))
+        vals = flat_values(self.stats.values)
+        for k in keys:
+            v = vals.get(k)
+            if k in ("time", "date"):
+                return "live"
+            if isinstance(v, (int, float)):
+                unit = "°" if "temp" in k else ("%" if k in ("cpu.load", "gpu.load", "ram.used") else "")
+                return f"live · {v:.0f}{unit}"
+        if el.get("spin"):
+            return "spin"
+        return ""
 
     def _layer_selected(self, _lb, row):
         if not self._building and row is not None:

@@ -131,3 +131,18 @@ entry.mono { font-family: "JetBrains Mono", monospace; border-radius: 10px; }
 .on-tag { color: #7dff8a; font-size: 11px; }
 button.ghost-card { border-style: dashed; color: #8a91a2; background: alpha(#ffffff, 0.015); }
 button.ghost-card:hover { color: #e9ecf3; border-color: alpha(#ffffff, 0.25); }
+
+/* ---------- Theme studio ---------- */
+.toolstrip { padding: 4px; border-radius: 14px; border: 1px solid alpha(#ffffff, 0.08); background: alpha(#ffffff, 0.02); }
+button.tool { min-width: 38px; min-height: 38px; padding: 0; border-radius: 11px; background: none; border: 1px solid transparent;
+  box-shadow: none; color: #aab0bf; font-size: 16px; }
+button.tool:hover { background: alpha(var(--accent-bg-color), 0.16); border-color: alpha(var(--accent-bg-color), 0.5); color: #ffffff; }
+.side-panel { background: alpha(#08090d, 0.86); padding: 16px; }
+list.layers { background: transparent; }
+list.layers > row { border-radius: 9px; padding: 7px 8px; margin-bottom: 2px; }
+list.layers > row:selected { background: alpha(var(--accent-bg-color), 0.18); box-shadow: inset 2px 0 0 var(--accent-bg-color); }
+.layer-icon { min-width: 22px; min-height: 22px; border-radius: 6px; background: #161a24; color: #9aa1b2; font-size: 11px; }
+.layer-live { font-size: 10px; }
+button.layer-btn { background: none; border: none; box-shadow: none; padding: 7px 8px; border-radius: 9px; }
+button.layer-btn:hover { background: alpha(#ffffff, 0.04); }
+.bottombar { padding: 10px 18px; border-top: 1px solid alpha(#ffffff, 0.06); background: alpha(#08090d, 0.92); }

@@ -19,6 +19,9 @@ When a version ships, "Unreleased" becomes that version and these notes become t
   (hue ring, color slots, swatches, hex code).
 - **AIO screen page:** a big live mirror of your pump screen in a device frame, theme cards with live thumbnails,
   and brightness / rotation chips.
+- **Theme studio:** the editor redesigned like a design tool — tool strip, layers with live values, the canvas inside
+  a pump-screen bezel with resize handles, a grouped inspector, and a bottom bar for preview screen, grid, snapping,
+  guides and Live on pump. **Undo / redo** (Ctrl+Z / Ctrl+Shift+Z).
 
 ### Changed
 - Theme editor: layers have readable names (Clock, CPU temperature, CPU load ring…) instead of codes, and you

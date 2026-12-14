@@ -83,12 +83,23 @@ def test_editor_adds_and_edits_every_element(window):
     x0 = ed.elements[ed.sel]["x"]
     assert ed._key(None, Gdk.keyval_from_name("Right"), 0, Gdk.ModifierType.SHIFT_MASK)
     assert ed.elements[ed.sel]["x"] == x0 + 10
+    n = len(ed.elements)
+    ed._save()
+    ed._add("circle")
+    ed._save()
+    assert len(ed.elements) == n + 1
+    ed.undo()
+    assert len(ed.elements) == n                              # undo removes the circle again
+    ed.redo()
+    assert len(ed.elements) == n + 1
+    ed._delete_last = None
+    ed.sel = len(ed.elements) - 1
     ed._dup()
     ed._move(-1)
     ed._delete()
     ed._select(None)                                          # background / theme panel
     ed._save()
-    assert len(themes.Theme(th.folder).data["elements"]) == len(NEW) + 1
+    assert len(themes.Theme(th.folder).data["elements"]) == len(NEW) + 2
     ed.close()
     themes.delete_theme(th)
 
