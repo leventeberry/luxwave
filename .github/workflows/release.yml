@@ -32,7 +32,7 @@ jobs:
           cat >> notes.md <<'MD'
 
           ### Install
-          - **Arch / Omarchy:** see the README (AUR package coming)
+          - **Arch / Omarchy / EndeavourOS / CachyOS:** download the `.pkg.tar.zst` below, then `sudo pacman -U ./luxwave-*.pkg.tar.zst`
           - **Ubuntu 24.04 / Debian 13:** download the matching `.deb` below, then `sudo apt install ./luxwave_*.deb`
           - **Fedora:** download the `.rpm` below, then `sudo dnf install ./luxwave-*.rpm` (AIO screen: RPM Fusion ffmpeg)
           - **pipx:** `pipx install luxwave-rgb` (then install the udev rules from the README)
@@ -44,7 +44,7 @@ jobs:
         run: |
           pre=""; case "$GITHUB_REF_NAME" in v0.*) pre="--prerelease";; esac
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "LuxWave $GITHUB_REF_NAME" \
-            --notes-file notes.md --verify-tag $pre assets/*.deb assets/*.rpm assets/*.whl assets/*.tar.gz
+            --notes-file notes.md --verify-tag $pre assets/*.deb assets/*.rpm assets/*.pkg.tar.zst assets/*.whl assets/*.tar.gz
 
   pypi:
     needs: packages

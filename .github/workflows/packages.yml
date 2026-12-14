@@ -19,16 +19,21 @@ jobs:
           - { distro: ubuntu-24.04, image: "ubuntu:24.04", kind: deb }
           - { distro: debian-13, image: "debian:trixie", kind: deb }
           - { distro: fedora, image: "fedora:latest", kind: rpm }
+          - { distro: arch, image: "archlinux:latest", kind: arch }
     container: ${{ matrix.image }}
     steps:
       - name: Build tools
         run: |
-          if [ "${{ matrix.kind }}" = deb ]; then
-            export DEBIAN_FRONTEND=noninteractive
-            apt-get update && apt-get install -y --no-install-recommends python3 python3-pip python3-venv git ca-certificates dpkg-dev
-          else
-            dnf install -y rpm-build python3-devel python3-pip python3-setuptools git
-          fi
+          case "${{ matrix.kind }}" in
+            deb)
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update && apt-get install -y --no-install-recommends python3 python3-pip python3-venv git ca-certificates dpkg-dev ;;
+            rpm) dnf install -y rpm-build python3-devel python3-pip python3-setuptools git ;;
+            arch)
+              pacman -Syu --noconfirm --needed base-devel git python python-pip python-setuptools python-gobject gtk4 \
+                libadwaita python-cairo ffmpeg libusb fontconfig
+              useradd -m builder ;;
+          esac
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
@@ -37,6 +42,10 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           if [ "${{ matrix.kind }}" = deb ]; then
             packaging/deb/build.sh
+          elif [ "${{ matrix.kind }}" = arch ]; then
+            cp packaging/luxwave.install packaging/arch/ && chown -R builder "$GITHUB_WORKSPACE"
+            su builder -c "cd '$GITHUB_WORKSPACE/packaging/arch' && makepkg --noconfirm"
+            mkdir -p dist && cp packaging/arch/luxwave-*.pkg.tar.zst dist/
           else
             ver=$(rpmspec -q --qf '%{version}\n' packaging/rpm/luxwave.spec | head -1)
             mkdir -p ~/rpmbuild/SOURCES dist
@@ -47,12 +56,11 @@ jobs:
           ls -l dist
       - name: Install it and run it
         run: |
-          if [ "${{ matrix.kind }}" = deb ]; then
-            export DEBIAN_FRONTEND=noninteractive
-            apt-get install -y ./dist/*.deb
-          else
-            dnf install -y ./dist/*.rpm
-          fi
+          case "${{ matrix.kind }}" in
+            deb) DEBIAN_FRONTEND=noninteractive apt-get install -y ./dist/*.deb ;;
+            rpm) dnf install -y ./dist/*.rpm ;;
+            arch) pacman -U --noconfirm ./dist/*.pkg.tar.zst ;;
+          esac
           luxwave detect
           cd /usr/lib/luxwave && python3 -c "import luxwave.themes as t, luxwave.drivers as d; assert len(t.list_themes()) >= 5 and d.DRIVERS; print('ok')"
           test -f /usr/lib/udev/rules.d/60-luxwave.rules && test -f /usr/share/applications/io.github.leventeberry.Luxwave.desktop

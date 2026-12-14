@@ -1,0 +1,22 @@
+# Prebuilt Arch package attached to GitHub releases (`sudo pacman -U luxwave-*.pkg.tar.zst`).
+# Same layout as the .deb/.rpm: the app and its Python libraries live in /usr/lib/luxwave, so it only needs
+# official-repo packages. The AUR recipe (../aur/PKGBUILD) uses python-openrgb from the AUR instead.
+# Build from this folder: cp ../luxwave.install . && makepkg
+pkgname=luxwave
+pkgver=0.1.1
+pkgrel=1
+pkgdesc="RGB lighting and AIO screen control for Linux (Lian Li, MSI, and everything OpenRGB supports)"
+arch=('x86_64')
+url="https://github.com/leventeberry/luxwave"
+license=('GPL-3.0-or-later')
+_py=$(python -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")')
+depends=("python>=$_py" "python<${_py%.*}.$(( ${_py#*.} + 1 ))" 'python-gobject' 'gtk4' 'libadwaita' 'python-cairo'
+         'ffmpeg' 'libusb' 'fontconfig')
+makedepends=('python-pip' 'python-setuptools')
+optdepends=('openrgb: keyboards, mice, RAM, GPUs and other OpenRGB-supported devices')
+options=('!debug' '!strip')
+install=luxwave.install
+
+package() {
+  "$startdir/../stage.sh" "$pkgdir"
+}

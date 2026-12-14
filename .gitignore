@@ -5,3 +5,10 @@ captures/*.pcapng
 captures/raw/
 !captures/filtered/
 !captures/filtered/*.pcapng
+
+# package builds
+dist/
+packaging/arch/*.pkg.tar.zst
+packaging/arch/src/
+packaging/arch/pkg/
+packaging/arch/luxwave.install

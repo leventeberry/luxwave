@@ -35,7 +35,8 @@ def test_version_is_consistent_and_has_release_notes():
     assert re.search(rf"^## \[{re.escape(VERSION)}\]", open(os.path.join(root, "CHANGELOG.md")).read(), re.M)
     assert re.search(rf"^Version:\s+{re.escape(VERSION)}$", open(os.path.join(root, "packaging/rpm/luxwave.spec")).read(), re.M)
     assert f'<release version="{VERSION}"' in open(os.path.join(root, "data/io.github.leventeberry.Luxwave.metainfo.xml")).read()
-    assert f"pkgver={VERSION}" in open(os.path.join(root, "packaging/aur/PKGBUILD")).read()
+    for pkgbuild in ("packaging/aur/PKGBUILD", "packaging/arch/PKGBUILD"):
+        assert f"pkgver={VERSION}" in open(os.path.join(root, pkgbuild)).read()
 
 
 def test_every_effect_has_its_own_preview():
