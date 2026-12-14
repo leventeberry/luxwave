@@ -17,13 +17,16 @@ def _rounded(cr, w, h, r):
     cr.close_path()
 
 
+# Standard looks for effects several devices share (a device can swap in its own via Device.previews).
+PATTERNS = {"runway", "tide", "stack", "neon", "tunnel", "staggered", "color_ring", "chase", "ticker",
+            "fluctuation", "transmit"}
 PRESETS = {"gradient", "color_transfer", "fade_out", "contest", "cross_over", "bullet_stack", "parallel",
            "shock_wave", "ripple", "drizzle", "endless", "shuttle_run", "river", "hourglass", "pioneer",
            "electric", "transform", "snooker", "ping_pong", "blow_up"}
 
 
 def _preset(cr, w, h, tt, effect, cols, k):
-    """Small animations for the Strimer's built-in effects, each drawn to match its name."""
+    """Small animations: shared effect patterns and the Strimer's built-in effects, each matching its name."""
     import cairo
     n = len(cols)
 
@@ -135,6 +138,64 @@ def _preset(cr, w, h, tt, effect, cols, k):
         bar(0, 0.03, 2)
         bar(0.97, 1, 4)
         glow(0.06 + 0.88 * tri, 0, 0.08)
+    elif effect == "runway":                                 # landing lights racing along in sequence
+        for j in range(8):
+            a = max(0.0, 1 - ((ph * 8 - j) % 8) / 3)
+            bar(j / 8 + 0.02, (j + 1) / 8 - 0.02, j // 4, a, 0.3, 0.7)
+    elif effect == "tide":                                   # color washes in and back out
+        level = 0.1 + 0.8 * (0.5 - 0.5 * math.cos(tt * 1.6))
+        g = cairo.LinearGradient(0, 0, w, 0)
+        r1, g1, b1 = cols[0]
+        r2, g2, b2 = cols[1 % n]
+        g.add_color_stop_rgb(0, r1 * k, g1 * k, b1 * k)
+        g.add_color_stop_rgb(level, r2 * k, g2 * k, b2 * k)
+        g.add_color_stop_rgba(min(1.0, level + 0.12), r2 * k, g2 * k, b2 * k, 0)
+        cr.set_source(g)
+        cr.paint()
+    elif effect == "stack":                                  # blocks stack up one by one, then clear
+        filled = int(tt * 2.5) % 10
+        for j in range(filled):
+            bar(j / 9 + 0.01, (j + 1) / 9 - 0.01, j // 3)
+    elif effect == "neon":                                   # neon tubes buzzing on, one flickers
+        random.seed(int(tt * 8))
+        for j in range(4):
+            on = j != int(tt) % 4 or random.random() > 0.5
+            glow(j / 4 + 0.125, j, 0.2, 0.9 if on else 0.15)
+            bar(j / 4 + 0.03, (j + 1) / 4 - 0.03, j, 1.0 if on else 0.2, 0.42, 0.58)
+    elif effect == "tunnel":                                 # bands rushing outward from the middle
+        for j in range(6):
+            p = (tt * 0.6 + j / 6) % 1.0
+            for x in (0.5 - p * 0.55, 0.5 + p * 0.55):
+                bar(x - 0.025, x + 0.025, j, 1 - p * 0.6)
+    elif effect == "staggered":                              # alternating blocks trade places
+        flip = int(tt * 1.5) % 2
+        for j in range(8):
+            bar(j / 8 + 0.01, (j + 1) / 8 - 0.01, (j + flip) % 2)
+    elif effect == "color_ring":                             # colored segments circling round
+        for j in range(6):
+            x = (j / 6 + tt * 0.25) % 1.0
+            bar(x, x + 1 / 6 - 0.01, j)
+            if x + 1 / 6 > 1:
+                bar(x - 1, x - 5 / 6 - 0.01, j)
+    elif effect == "chase":                                  # theater chase: every third light, marching
+        step = int(tt * 6)
+        for j in range(15):
+            if (j + step) % 3 == 0:
+                glow((j + 0.5) / 15, step // 3, 0.04)
+    elif effect == "ticker":                                 # ticker tape scrolling past
+        for j in range(12):
+            x = (j / 12 - tt * 0.3) % 1.0
+            bar(x, x + (0.05 if j % 3 else 0.025), j // 4, 1.0, 0.38, 0.62)
+    elif effect == "fluctuation":                            # brightness rippling along the strip
+        for x in range(0, int(w) + 3, 3):
+            v = 0.5 + 0.5 * math.sin(x / w * 9 + tt * 4) * math.sin(tt * 1.3 + x / w * 3)
+            col(0, 0.15 + 0.85 * v)
+            cr.rectangle(x, 0, 3, h)
+            cr.fill()
+    elif effect == "transmit":                               # packets sent one after another
+        for j in range(3):
+            x = (ph + j / 3) % 1.0
+            bar(x, x + 0.1, int(tt) + j, 1 - x * 0.5, 0.25, 0.75)
     elif effect == "blow_up":                                # grows from the middle, then bursts
         if ph < 0.75:
             f = ph / 0.75 * 0.5
@@ -179,7 +240,7 @@ def draw(cr, w, h, t, effect, colors, speed=2, brightness=100, radius=14):
         r, g, b = cols[int(t / period) % len(cols)]
         cr.set_source_rgb(r * k * a, g * k * a, b * k * a)
         cr.paint()
-    elif effect in ("rainbow", "neon", "tunnel", "staggered", "color_ring"):
+    elif effect == "rainbow":
         fill_gradient([(i / 8, _hsv(i / 8 - tt * 0.25)) for i in range(9)])
     elif effect == "spectrum":
         r, g, b = _hsv(tt * 0.12)
@@ -189,6 +250,8 @@ def draw(cr, w, h, t, effect, colors, speed=2, brightness=100, radius=14):
         random.seed(int(tt * 12))
         fill_gradient([(i / 10, (1.0, 0.25 + 0.35 * random.random(), 0.0)) for i in range(11)])
     elif effect in ("starlight", "starry"):
+        if effect == "starry":                               # one color, like a still night sky
+            cols = cols[:1]
         random.seed(int(tt * 3))
         for _ in range(14):
             x, y = random.random() * w, random.random() * h
@@ -212,9 +275,9 @@ def draw(cr, w, h, t, effect, colors, speed=2, brightness=100, radius=14):
             r, g, b = cols[0]
             cr.set_source_rgb(r * k, g * k, b * k)
             cr.paint()
-    elif effect in PRESETS:
+    elif effect in PRESETS or effect in PATTERNS:
         _preset(cr, w, h, tt, effect, cols, k)
-    elif effect in ("mixing", "tide"):
+    elif effect == "mixing":
         if len(cols) == 1:                                  # blend toward a darker, shifted shade
             r, g, b = cols[0]
             cols = [cols[0], (b * 0.6, r * 0.6, g * 0.9)]
@@ -225,7 +288,7 @@ def draw(cr, w, h, t, effect, colors, speed=2, brightness=100, radius=14):
             stops.append(((i / n + tt * 0.15) % 1.0, c))
         stops.sort()
         fill_gradient([(0, cols[0])] + stops + [(1, cols[-1])])
-    else:  # meteor, runway, stack and friends: a bright head with a fading tail
+    else:  # meteor (and anything new): a bright head with a fading tail
         pos = (tt * 0.35) % 1.3 - 0.15
         r, g, b = cols[int(tt * 0.35) % len(cols)]
         grad = cairo.LinearGradient(0, 0, w, 0)

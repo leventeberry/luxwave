@@ -38,3 +38,10 @@ vendor HID page. **Request support** shows a privacy-safe report (no serials) an
 - Strimer pairing IDs must be entered by hand (from an L-Connect capture) until pairing discovery is decoded.
 - Pump ring and Strimer: static color only; their animated effects aren't decoded yet.
 - Hub fan count per port defaults to 4 (L-Connect's setting); users can set the real number.
+
+## Effect previews
+`luxwave/ui/preview.py` draws one small animation per effect key in `drivers/base.py:EFFECTS` — the **standard
+look** every device uses. A device can replace it for its own hardware with `previews = {"meteor": "<preview key>"}`
+once we've captured what the effect really looks like (e.g. from a phone video), and can mark effects whose
+colors are built in with `preset_colors` (their previews then use a multi-color palette). A test fails if any
+two effects ever share an identical preview.

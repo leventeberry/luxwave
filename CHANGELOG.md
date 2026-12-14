@@ -23,6 +23,9 @@ When a version ships, "Unreleased" becomes that version and these notes become t
   show what gets cut off, low-resolution screens look as sharp as they really are.
 
 ### Changed
+- Every effect has its own preview animation on every device (Runway, Tide, Stack, Neon, Tunnel, Staggered,
+  Color ring, Chase, Ticker tape, Fluctuation, Transmit, Starry night…), and devices can swap in a preview made
+  from a capture of the real thing.
 - Strimer Wireless: 26 animated effects (Rainbow wave, Meteor, Twinkle, Ripple, Ping-pong, Hourglass, …) with
   speed control, sent over the wireless link the same way L-Connect does. They use L-Connect's built-in colors.
 - Every Strimer effect has its own preview animation (Ping-pong bounces, Hourglass fills and drains, Shock wave
