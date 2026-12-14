@@ -17,9 +17,15 @@
   Built for people who moved their gaming PC to Linux and found their lights stuck on one color.
 </p>
 
+<p align="center">
+  <img src="docs/images/app-console.jpg" alt="The LuxWave Console: your PC connected to every device" width="100%">
+</p>
+
 ## Contents
 
 - [Features](#features)
+- [Screenshots](#screenshots)
+- [Fans & pump](#fans--pump)
 - [AIO screen themes](#aio-screen-themes)
 - [Supported hardware](#supported-hardware)
 - [Supported distros](#supported-distros)
@@ -36,15 +42,38 @@
 ## Features
 
 - **Auto-detects your hardware** — no config files, no wiring diagrams.
+- **A console for your whole PC** — your PC in the middle, every device connected to it, live temperatures,
+  pump and fan speeds in the status bar.
 - **Native drivers** for hardware nothing else on Linux supports (reverse engineered from USB captures).
 - **Everything OpenRGB supports** (1,200+ devices) through a built-in bridge.
-- **Fan & pump control** for Lian Li hubs and the Galahad II pump: quiet/balanced/performance curves or a fixed
-  speed, live RPM and coolant temperature — with safety floors and automatic hand-back to the motherboard.
-- **One look everywhere**, or give any device its own look.
+- **One look everywhere**, or give any device its own look — every effect shown as a live preview, plus a live
+  animated drawing of each device in its current colors.
+- **Fan & pump control** with an L-Connect-style curve editor — safe by default.
+- **AIO screen themes** with a full design studio.
 - **Effects run on the hardware** — smooth, with almost no CPU use.
-- **Starts with your PC** (Menu → Start LuxWave at login); a small background engine keeps animations
-  running after you close the window.
+- **Starts with your PC** (Menu → Start LuxWave at login); a small background engine keeps everything running
+  after you close the window.
 - **Unsupported device?** One click builds a privacy-safe support request.
+
+## Screenshots
+
+| | |
+|---|---|
+| <img src="docs/images/app-fan-hub.jpg" alt="Device page: live fans, effects and the color ring"> | <img src="docs/images/app-strimer.jpg" alt="Strimer page with 26 effects"> |
+| **Device pages** — a live drawing of each device, every effect, the hue-ring color picker | **Strimer Wireless** — 26 animated effects |
+| <img src="docs/images/app-fans.jpg" alt="Fans & pump curve editor"> | <img src="docs/images/app-aio-screen.jpg" alt="AIO screen page"> |
+| **Fans & pump** — drag your own curve, live RPM | **AIO screen** — live mirror of your pump screen |
+
+## Fans & pump
+
+Control the fans on a Lian Li hub and the Galahad II pump from Linux:
+
+- **Quiet, Balanced, Performance**, a **custom curve** you drag on a grid, or a fixed speed — following CPU, GPU or
+  coolant temperature.
+- **Live** fan RPM, pump RPM and coolant temperature, with a marker showing where you are on the curve.
+- **Safe by design:** motherboard control stays the default; fans never go below 25 % and the pump below 50 %;
+  everything goes to full speed above 90 °C; and LuxWave hands control back to the motherboard when it stops
+  (the hardware itself keeps whatever speed it was last given, so this matters).
 
 ## AIO screen themes
 
@@ -52,12 +81,22 @@
   <img src="docs/images/screen-themes.png" alt="The Aurora, Core, Telemetry and Stack screen themes" width="100%">
 </p>
 
-Show live CPU/GPU temperatures, load, memory and the clock on your AIO's screen — or your own picture, GIF or video.
+Show live CPU/GPU temperatures, load, memory, coolant, pump speed and the clock on your AIO's screen — or your own
+picture, GIF or video. Five built-in themes: **Aurora, Core, Telemetry, Stack, Minimal**.
 
-- **Theme editor** with drag & drop: text, gauges, bars, shapes, pictures, and **GIFs/videos that loop**.
-- **Animated backgrounds**, glows, pulses, heat colors that follow your temperatures.
-- **Live preview on the real screen** while you edit.
-- **Share themes** as a single `.lxtheme` file. Themes are data only — a downloaded theme can never run code.
+<p align="center">
+  <img src="docs/images/app-studio.jpg" alt="Theme studio" width="100%">
+</p>
+
+**Theme studio** — design your own:
+- Text, gauges, segmented heat-meter bars, shapes, pictures and **GIFs/videos that loop**; animated backgrounds,
+  glows, pulses, and colors that follow your lighting and warm up when your PC gets hot.
+- Drag & drop with **snap to grid, smart guides** (centre, edges, other elements, mirror positions) and resize handles.
+- **Undo / redo**, readable layer names, arrow-key nudging.
+- **Preview on 8 AIO screens** (Lian Li, Corsair, NZXT, Thermaltake, MSI — round, square and rectangular).
+- **Live on your pump** while you edit.
+- **Share themes** as a single `.lxtheme` file, fonts included. Themes are data only — a downloaded theme can never
+  run code.
 
 Theme format: [docs/SCREEN-THEMES.md](docs/SCREEN-THEMES.md).
 
@@ -65,9 +104,10 @@ Theme format: [docs/SCREEN-THEMES.md](docs/SCREEN-THEMES.md).
 
 | Device | How | What works |
 |---|---|---|
-| Lian Li Uni Hub SL-Infinity (`0cf2:a102`) | native | static + 12 hardware effects |
-| Lian Li Strimer Wireless (TX `0416:8040`) | native | static color (effects in progress) |
-| Lian Li Galahad II LCD — pump ring (`0416:7395`) | native | static, breathing, color cycle |
+| Lian Li Uni Hub SL-Infinity (`0cf2:a102`) | native | static + 12 hardware effects, **fan speed curves, live RPM** |
+| Lian Li Strimer Wireless (TX `0416:8040`) | native | static color + **26 animated effects** |
+| Lian Li Galahad II LCD — pump ring (`0416:7395`) | native | **11 hardware effects**, up to 4 colors |
+| Lian Li Galahad II LCD — **pump** | native | **pump speed curves, live RPM, coolant temperature** |
 | Lian Li Galahad II LCD — **480×480 screen** | native | live themes, pictures, GIFs, video |
 | MSI Mystic Light "761" boards (`0db0:0076`), incl. onboard LEDs | native | hardware effects (tested on MS-7E49) |
 | Keyboards, mice, RAM, GPUs, … | via [OpenRGB](https://openrgb.org) | whatever OpenRGB supports |
@@ -120,10 +160,14 @@ tools/install-desktop.sh          # adds LuxWave to your app launcher
 
 ## Using LuxWave
 
-- **All devices** sets one look for everything. Pick a device in the sidebar to give it its own look —
-  changing **All devices** again brings everything back in sync.
-- **Identify** flashes a device white so you can see which lights it is.
-- Command line: `python -m luxwave detect` lists hardware · `python -m luxwave apply` applies the saved look.
+- **Console** — your PC and every device. Click a device to open it; the Look dock at the bottom changes everything
+  at once, and **Sync all** brings any device with its own look back in line.
+- **Lighting** — one look for all devices. Opening a single device and changing it gives it its own look until you
+  next change **Lighting** (All devices).
+- **Fans & pump** — pick a preset or drag your own curve for each fan port and the pump.
+- **AIO screen** — choose a theme, your own picture/GIF/video, or the logo; **Edit in Theme studio** to design one.
+- **Identify** (on a device's page) flashes it white so you can see which lights it is.
+- Command line: `luxwave detect` lists hardware · `luxwave apply` applies the saved look.
 
 **Strimer Wireless:** messages include your Strimer's pairing IDs, which can't be read over USB yet.
 Enter them on the Strimer's page (see [docs/strimer-wireless.md](docs/strimer-wireless.md)).
