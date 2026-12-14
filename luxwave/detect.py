@@ -120,10 +120,10 @@ def scan():
     return devices, unsupported, b
 
 
-def start_bridge(native):
+def start_bridge(native, spawn=True):
     """Start Luxwave's OpenRGB server, return (service, bridged devices). Slow (OpenRGB detection)."""
     from .drivers.openrgb_bridge import OpenRGBService, bridge_devices
     skip = {name for d in native for name in d.openrgb_detectors}
     service = OpenRGBService(skip)
-    service.start()
+    service.start(spawn=spawn)
     return service, bridge_devices(service)

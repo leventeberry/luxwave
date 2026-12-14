@@ -9,7 +9,7 @@ lights stuck on one color.
 - **Everything OpenRGB supports** (1,200+ devices) through a built-in bridge.
 - **One look everywhere**, or give any device its own look.
 - **Effects run on the hardware** — smooth, and nothing has to keep running.
-- **Re-applies your lighting at login.**
+- **Re-applies your lighting at login** (menu → Start Luxwave at login); a small background engine keeps animations running after you close the window.
 - **Unsupported device?** One click builds a privacy-safe support request.
 
 > Status: early beta. Works on the developer's machine; your hardware reports make it better.
@@ -20,7 +20,7 @@ lights stuck on one color.
 |---|---|---|
 | Lian Li Uni Hub SL-Infinity (`0cf2:a102`) | native | static + 12 hardware effects |
 | Lian Li Strimer Wireless (TX `0416:8040`) | native | static color (effects in progress) |
-| Lian Li Galahad II LCD AIO pump ring (`0416:7395`) | native | static color (effects + LCD screen in progress) |
+| Lian Li Galahad II LCD AIO pump ring (`0416:7395`) | native | static, breathing, color cycle (LCD screen in progress) |
 | MSI Mystic Light "761" boards (`0db0:0076`), incl. onboard LEDs | native | hardware effects; tested on MS-7E49 |
 | Keyboards, mice, RAM, GPUs, … | via [OpenRGB](https://openrgb.org) | whatever OpenRGB supports |
 

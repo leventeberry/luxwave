@@ -62,10 +62,11 @@ class OpenRGBService:
         with open(path, "w") as f:
             json.dump(conf, f, indent=4)
 
-    def start(self, timeout=40):
+    def start(self, timeout=40, spawn=True):
+        """spawn=False: only connect to a server someone else (the engine) started."""
         if not shutil.which("openrgb"):
             raise RuntimeError("OpenRGB is not installed")
-        if not _port_open():
+        if spawn and not _port_open():
             self._write_config()
             self.proc = subprocess.Popen(
                 ["openrgb", "--server", "--server-port", str(PORT), "--config", CONF_DIR, "--noautoconnect"],

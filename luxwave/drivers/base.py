@@ -4,6 +4,8 @@ Every driver turns one detected piece of hardware into a Device. The UI only tal
 it never knows about USB reports. A device lists which effects it supports from the shared
 EFFECTS vocabulary, so one "Sync all" choice can be mapped onto every device.
 """
+import colorsys
+import math
 from dataclasses import dataclass, field
 
 # Shared effect vocabulary: key -> (label, uses_colors, uses_speed)
@@ -91,6 +93,7 @@ class Device:
     settings: list = []
     openrgb_detectors: list = []   # OpenRGB detectors to switch off when this driver is active
     planned: list = []             # effects being decoded for this device (shown as "coming soon")
+    soft_effects: list = []        # effects Luxwave animates itself (frame() ~30x/s from the engine)
 
     def __init__(self, usb=None, board=None):
         self.usb = usb
@@ -126,5 +129,29 @@ class Device:
     def apply(self, state: State):
         raise NotImplementedError
 
+    def frame(self, state: State, t: float):
+        """One animation frame for a soft effect (called by the engine)."""
+        raise NotImplementedError
+
     def identify(self):
         self.apply(State(effect="static", colors=["#ffffff"], brightness=100))
+
+
+BREATH_PERIOD = [8.0, 6.0, 4.0, 3.0, 2.0]   # seconds per breath, speed 0..4
+CYCLE_PERIOD = [24.0, 16.0, 10.0, 6.0, 3.5]  # seconds per full hue cycle
+
+
+def soft_color(state: State, t: float):
+    """Single-color animation for devices that can only show one color at a time. Returns LED rgb."""
+    spd = max(0, min(4, state.speed))
+    k = state.brightness / 100
+    if state.effect == "breathing":
+        period = BREATH_PERIOD[spd]
+        cols = state.led_rgb()
+        r, g, b = cols[int(t / period) % len(cols)]
+        level = 0.03 + 0.97 * (1 - math.cos(2 * math.pi * (t % period) / period)) / 2
+        return tuple(int(c * level * k) for c in (r, g, b))
+    if state.effect in ("rainbow", "spectrum"):
+        r, g, b = colorsys.hsv_to_rgb((t / CYCLE_PERIOD[spd]) % 1.0, 1.0, 1.0)
+        return tuple(int(255 * (c ** 2.2) * k) for c in (r, g, b))   # gamma, like led_rgb()
+    return scale(state.led_rgb()[0], state.brightness)

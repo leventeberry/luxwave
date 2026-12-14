@@ -1,9 +1,17 @@
-"""python -m luxwave [apply|detect]   (no argument: open the window)"""
+"""python -m luxwave [engine|apply|detect]   (no argument: open the window)
+
+engine  background process that owns the hardware and runs animations (started by the window)
+apply   one-shot: apply the saved look and exit (no animations)
+detect  list detected hardware
+"""
 import sys
 
 
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "ui"
+    if cmd == "engine":
+        from .engine import main as engine_main
+        return engine_main()
     if cmd in ("apply", "detect"):
         from .detect import scan
         from .state import Store

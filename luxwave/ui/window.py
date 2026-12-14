@@ -17,13 +17,13 @@ from .. import APP_ID, APP_NAME, report  # noqa: E402
 from ..detect import scan, start_bridge  # noqa: E402
 from ..drivers.base import EFFECTS, State  # noqa: E402
 from ..state import Store  # noqa: E402
-from ..worker import Worker  # noqa: E402
+from .. import engine  # noqa: E402
 from . import preview  # noqa: E402
 
 HERE = os.path.dirname(__file__)
 ROOT = os.path.dirname(os.path.dirname(HERE))
 PRESETS = ["#ff0000", "#ff5a00", "#ffc800", "#00ff00", "#00ffc8", "#00b4ff", "#0000ff", "#8c00ff", "#ff00c8", "#ffffff"]
-UNIT = os.path.expanduser("~/.config/systemd/user/luxwave-apply.service")
+UNIT = os.path.expanduser("~/.config/systemd/user/luxwave.service")
 ALL = "__all__"
 
 
@@ -55,7 +55,9 @@ class Window(Adw.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title=APP_NAME, default_width=1080, default_height=760)
         self.store = Store()
-        self.worker = Worker(self._worker_result)
+        engine.ensure_running()          # the engine owns the hardware; this window only edits settings
+        self._errors_seen = {}
+        GLib.timeout_add(1500, self._poll_engine)
         self.devices, self.unsupported, self.board = [], [], {}
         self.native, self.bridged, self.bridge, self.bridge_state = [], [], None, "loading"
         self.current = ALL
@@ -89,12 +91,12 @@ class Window(Adw.ApplicationWindow):
         hb.set_title_widget(title)
         menu = Gio.Menu()
         menu.append("Rescan hardware", "win.rescan")
-        menu.append("Apply lighting at login", "win.autostart")
+        menu.append("Start Luxwave at login", "win.autostart")
         menu.append("About", "win.about")
         hb.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu))
         tv.add_top_bar(hb)
 
-        for name, cb in (("rescan", lambda *_: self.rescan()), ("about", lambda *_: self.about())):
+        for name, cb in (("rescan", lambda *_: (engine.send_command(rescan=True), self.rescan())), ("about", lambda *_: self.about())):
             a = Gio.SimpleAction.new(name, None)
             a.connect("activate", cb)
             self.add_action(a)
@@ -129,7 +131,7 @@ class Window(Adw.ApplicationWindow):
 
     def _load_bridge(self):
         try:
-            self.bridge, bridged = start_bridge(self.native)
+            self.bridge, bridged = start_bridge(self.native, spawn=False)
             GLib.idle_add(self._bridge_ready, bridged, None)
         except Exception as e:
             GLib.idle_add(self._bridge_ready, [], str(e))
@@ -527,28 +529,11 @@ class Window(Adw.ApplicationWindow):
         return False
 
     def _schedule_apply(self, key):
-        if self._apply_timer:
-            GLib.source_remove(self._apply_timer)
-        self._apply_timer = GLib.timeout_add(350, self._apply_now, key)
-
-    def _apply_now(self, key):
-        self._apply_timer = 0
-        dev = None if key is None else self._device(key)
-        for d in self._targets(dev):
-            self.worker.submit(d, lambda d: d.apply(self.store.state_for(d.id)))
-        return False
-
-    def apply_all(self):
-        for d in self.devices:
-            self.worker.submit(d, lambda d: d.apply(self.store.state_for(d.id)))
+        """Settings are already saved; the engine notices the change and applies it."""
+        engine.ensure_running()
 
     def identify(self, targets):
-        def flash(d):
-            d.identify()
-            time.sleep(2)
-            d.apply(self.store.state_for(d.id))
-        for d in targets:
-            self.worker.submit(d, flash)
+        engine.send_command(identify=[d.id for d in targets])
 
     def _rename(self, device, text):
         self.store.set_label(device.id, text.strip())
@@ -563,16 +548,21 @@ class Window(Adw.ApplicationWindow):
     def _follow_all(self, device):
         self.store.clear_custom(device.id)
         self.store.save()
-        self.worker.submit(device, lambda d: d.apply(self.store.state_for(d.id)))
         self.rescan()
 
     def _update_accent(self, st):
         c = st.colors[0] if st.colors and st.effect not in ("rainbow", "spectrum", "off") else "#a000ff"
         self.css.load_from_string(f":root {{ --accent-bg-color: {c}; --accent-color: {c}; }}")
 
-    def _worker_result(self, device, err):
-        if err:
-            GLib.idle_add(self.toast, f"{self._label(device)}: {err}")
+    def _poll_engine(self):
+        """Show hardware errors reported by the engine (once each)."""
+        errors = engine.read_status().get("errors", {})
+        for dev_id, msg in errors.items():
+            if self._errors_seen.get(dev_id) != msg:
+                d = self._device(dev_id)
+                self.toast(f"{self._label(d) if d else dev_id}: {msg}")
+        self._errors_seen = dict(errors)
+        return True
 
     def toast(self, text):
         self.toasts.add_toast(Adw.Toast(title=text, timeout=4))
@@ -586,27 +576,29 @@ class Window(Adw.ApplicationWindow):
                 os.makedirs(os.path.dirname(UNIT), exist_ok=True)
                 with open(UNIT, "w") as f:
                     f.write(f"""[Unit]
-Description={APP_NAME}: apply saved lighting
+Description={APP_NAME} lighting engine
 After=graphical-session.target
 
 [Service]
-Type=oneshot
+Type=simple
 ExecStartPre=/bin/sleep 3
 WorkingDirectory={ROOT}
-ExecStart={sys.executable} -m luxwave apply
+ExecStart={sys.executable} -m luxwave engine
+Restart=on-failure
+RestartSec=5
 
 [Install]
 WantedBy=default.target
 """)
                 subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
-                subprocess.run(["systemctl", "--user", "enable", "luxwave-apply.service"], check=True)
-                self.toast("Your lighting will be re-applied at every login.")
+                subprocess.run(["systemctl", "--user", "enable", "luxwave.service"], check=True)
+                self.toast("Luxwave will start in the background at every login.")
             else:
-                subprocess.run(["systemctl", "--user", "disable", "luxwave-apply.service"])
+                subprocess.run(["systemctl", "--user", "disable", "luxwave.service"])
                 if os.path.exists(UNIT):
                     os.remove(UNIT)
                 subprocess.run(["systemctl", "--user", "daemon-reload"])
-                self.toast("Lighting will no longer be applied at login.")
+                self.toast("Luxwave will no longer start at login.")
             action.set_state(value)
         except (OSError, subprocess.CalledProcessError) as e:
             self.toast(f"Couldn't change login setting: {e}")
