@@ -42,7 +42,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          pre=""; case "$GITHUB_REF_NAME" in v0.*) pre="--prerelease";; esac
+          # Normal versions (v0.2.1) are stable and "Latest"; only test tags (v0.3.0-rc1) are pre-releases
+          pre="--latest"; case "$GITHUB_REF_NAME" in *-*) pre="--prerelease";; esac
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "LuxWave $GITHUB_REF_NAME" \
             --notes-file notes.md --verify-tag $pre assets/*.deb assets/*.rpm assets/*.pkg.tar.zst assets/*.whl assets/*.tar.gz
 
