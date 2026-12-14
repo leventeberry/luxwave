@@ -28,9 +28,12 @@ def window():
     mp.setattr(W, "start_bridge", lambda native, spawn=False: (_ for _ in ()).throw(RuntimeError("no OpenRGB")))
     mp.setattr(W.engine, "ensure_running", lambda: False)
     mp.setattr(W.engine, "send_command", lambda **kw: None)
+    opened = []
+    mp.setattr(W.Window, "open_url", lambda self, url: opened.append(url))     # tests never open a browser
     app = Adw.Application(application_id="io.github.test.LuxWaveUI")
     app.register(None)
     win = W.Window(app)
+    win.opened = opened
     yield W, win
     win.shutdown()
     mp.undo()
@@ -62,6 +65,7 @@ def test_menu_dialogs_open(window):
     win.help()
     win.about()
     win.donate()
+    assert win.opened and "sponsors" in win.opened[-1]
 
 
 def test_editor_adds_and_edits_every_element(window):
