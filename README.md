@@ -172,7 +172,7 @@ Security issues: please report privately — see [SECURITY.md](SECURITY.md).
 
 ## Support the project
 
-LuxWave is free and open source. If it saves you a reboot into Windows, Menu → **Support LuxWave** has a tip jar. ♥
+LuxWave is free and open source. If it saves you a reboot into Windows, you can **[sponsor it on GitHub](https://github.com/sponsors/leventeberry)** ♥ (also in the app: Menu → Support LuxWave).
 
 ## License
 

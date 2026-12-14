@@ -8,6 +8,9 @@ When a version ships, "Unreleased" becomes that version and these notes become t
 
 ## [Unreleased]
 
+### Added
+- Menu → Support LuxWave opens GitHub Sponsors; the repo has a Sponsor button.
+
 ## [0.1.1] — installable package
 
 ### Added
