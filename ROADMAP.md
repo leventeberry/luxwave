@@ -34,6 +34,13 @@ Make the editor feel like a real design tool.
 - Music visualizer that reacts to whatever audio is playing
 - Particles: snow, sparks, stars
 
+## v0.3.5 — Fan & pump control
+Decoded from L-Connect captures (docs/WINDOWS-TODO.md).
+- Live fan and pump RPM (also usable on the AIO screen)
+- Fan curves per hub port and a pump curve, following CPU or GPU temperature; Quiet / Balanced / Performance presets
+- Safety first: minimum speeds, default stays on motherboard control, and the hardware falls back to safe
+  speeds if LuxWave stops
+
 ## v0.4.0 — Theme packs and sharing
 - Theme format v2: adapts to round and square screens of any size (ready for other AIOs)
 - Theme packs: a screen theme plus a matching lighting look, applied together

@@ -1,87 +1,67 @@
-# Windows to-do list
+# Windows to-do: fan & pump speed (L-Connect)
 
-Work through this in Windows, then bring everything back to Linux.
-Put screenshots in `screenshots/` and captures in `captures/` (or on a USB stick).
+Goal: learn how L-Connect 3 sets **fan speed** on the SL-Infinity hub and **pump speed** on the Galahad II
+LCD, and how it **reads RPM**, so LuxWave can offer fan/pump curves on Linux.
+The lighting captures from the first session are done (`captures/filtered/`, `captures/NOTES.md`).
 
----
+Two ways to do it: by hand (below), or let Claude Code on Windows run the captures while you click
+(paste the prompt at the bottom).
 
-## Part 1 — Screenshots (do these first, ~5 min)
+> **Privacy:** USB capture records everything on that USB controller, including keystrokes.
+> Don't type passwords while a capture runs. Only the filtered copies get committed.
 
-Open **L-Connect** and take these screenshots (Win+Shift+S, then save):
-
-| # | Screenshot | File name | Why we need it |
-|---|---|---|---|
-| 1 | L-Connect **main screen** showing all devices | `01-lconnect-main.png` | Shows which controller the 7 fans are on (wireless vs SL-Infinity hub) |
-| 2 | The **fan / lighting page** for the fans | `02-fan-lighting.png` | Shows how L-Connect groups the fans and which effects exist |
-| 3 | The **fan speed page** (if there is one) | `03-fan-speed.png` | Shows fan speed options we might add later |
-| 4 | Any **device / settings / about** page that shows firmware versions | `04-firmware.png` | Firmware versions help match the protocol |
-| 5 | The **Galahad II LCD** page | `05-lcd.png` | Shows what the LCD can display |
-| 6 | Windows **Device Manager** → View → Devices by connection, with the Lian Li USB devices expanded | `06-device-manager.png` | Shows which USB port each device is on |
-
-If one of these pages doesn't exist, skip it and note that.
-
-**After Part 1 you can stop** if you're short on time — the screenshots alone tell us which device to target.
+> **Never** run a firmware update, "save to device" or factory reset while capturing.
 
 ---
 
-## Part 2 — Install Wireshark
+## Before you start (2 min)
+1. Boot Windows. Open **L-Connect 3** and note how the fan speed is set now (screenshot the fan page:
+   `screenshots/f-fan-page-before.png`) so you can put it back afterwards.
+2. Note in `captures/NOTES.md`: is the hub's fan speed currently on **"MB sync"** (motherboard PWM) or set
+   by L-Connect?
 
-1. Download from https://www.wireshark.org/download.html (Windows x64 installer).
-2. During install, **tick "Install USBPcap"** when asked. This is required.
-3. Reboot Windows if the installer asks.
+## Captures — one action each, ~3 s, then stop
 
----
+Same method as last time (Wireshark on the USBPcap interface with the Lian Li devices, or
+`tools/wsl_capture.sh <name> 15` from WSL). Leave L-Connect open unless the step says otherwise.
 
-## Part 3 — Captures (~20 min)
-
-### ⚠️ Privacy
-USB capture records **everything** on the USB bus, including your keyboard.
-**Don't type passwords or anything private while a capture is running.**
-Captures are not committed to git (they're in `.gitignore`).
-
-### How to do one capture
-1. **Close L-Connect fully** (also from the system tray) — except where a step says otherwise.
-2. Open **Wireshark** as Administrator.
-3. Select **every `USBPcap` interface** in the list (Ctrl+click), then click the blue shark fin to start.
-4. Do **only the one action** listed below, then wait ~3 seconds.
-5. Click the red square to stop.
-6. File → Save As → `.pcapng`, with the exact file name below.
-
-**One change per capture.** That's what lets us see which bytes mean what.
-
-### Capture list
-
-| # | Action | File name |
+| # | In L-Connect, do exactly this | File name |
 |---|---|---|
-| 0 | Start capture, **then open L-Connect**, wait until the fans light up | `00-lconnect-startup.pcapng` |
+| f00 | Close L-Connect fully (tray too). Start capture, **open L-Connect**, wait 10 s | `f00-lconnect-start` |
+| f01 | Don't touch anything for **15 s** (we're watching it read fan/pump RPM) | `f01-idle-rpm` |
+| f02 | Port 1 fans: fixed speed **30 %** | `f02-port1-30` |
+| f03 | Port 1 fans: fixed speed **60 %** | `f03-port1-60` |
+| f04 | Port 1 fans: fixed speed **100 %** | `f04-port1-100` |
+| f05 | Port **2** fans: fixed speed **60 %** (shows how ports are addressed) | `f05-port2-60` |
+| f06 | Switch fan control to **MB sync / motherboard PWM** | `f06-mb-sync-on` |
+| f07 | Switch back to **L-Connect / manual** control | `f07-mb-sync-off` |
+| f08 | Pump speed: **lowest** setting | `f08-pump-low` |
+| f09 | Pump speed: **highest** setting | `f09-pump-high` |
+| f10 | If L-Connect has **fan curves**: pick or save a curve (tells us if curves live in the hub) | `f10-fan-curve` |
+| f11 | **Quit L-Connect** while fans are at 30 % — then write down in NOTES.md what the fans do afterwards (stay at 30 %? go to 100 %? follow the motherboard?) | `f11-lconnect-quit` |
 
-For the rest, leave L-Connect open; start a new capture before each change:
+Finish: put everything back the way it was (from your screenshot), then quit L-Connect.
 
-| # | Action (fans) | File name |
-|---|---|---|
-| 1 | Set all fans to **static / solid red** | `01-fans-static-red.pcapng` |
-| 2 | Set all fans to **static green** | `02-fans-static-green.pcapng` |
-| 3 | Set all fans to **static blue** | `03-fans-static-blue.pcapng` |
-| 4 | Set **only the top group** to static white (others unchanged) | `04-top-only-white.pcapng` |
-| 5 | Static red, then change **brightness** to the lowest step | `05-brightness-low.pcapng` |
-| 6 | Change effect to **Rainbow** | `06-effect-rainbow.pcapng` |
-| 7 | Change rainbow **speed** to fastest | `07-rainbow-speed-fast.pcapng` |
-| 8 | Change **fan speed** (if possible) to a fixed low value | `08-fan-speed-low.pcapng` |
+## Questions these answer (for the Linux side)
+- Which bytes set a port's speed, and is it a % or an RPM target?
+- How is RPM read back (and how often)?
+- What happens when the software stops talking to the hub — this decides LuxWave's safety fallback.
+- Pump: separate command on the AIO (`0416:7395`), or through the hub?
 
-LCD (optional, only if there's time):
-
-| # | Action (Galahad II LCD) | File name |
-|---|---|---|
-| 9 | Change the LCD to show **CPU temperature** (or any built-in display) | `09-lcd-temp.pcapng` |
-| 10 | Change AIO pump/ring **lighting to static red** | `10-aio-static-red.pcapng` |
-
-### Write down anything odd
-If something didn't work, or a step lit up the wrong fans, write a line about it in
-`captures/NOTES.txt` — e.g. "04: top white also turned rear fan white".
+## Bring it back
+Commit only `captures/filtered/` + `captures/NOTES.md` (raw captures stay out of git), boot Linux and tell
+Claude "fan captures are in".
 
 ---
 
-## Part 4 — Bring it back to Linux
+## Prompt for Claude Code on Windows (optional)
 
-Copy `screenshots/` and `captures/` to a USB stick (or a shared drive), boot into Linux,
-put them in `~/Development/lianli-linux/`, and run `claude --continue` from your home folder.
+```
+Pull leventeberry/luxwave (or the existing clone). Read docs/WINDOWS-TODO.md and captures/NOTES.md.
+Your job is ONLY to record USB traffic with tools/wsl_capture.sh while I click in L-Connect 3, one capture
+per row of the table in docs/WINDOWS-TODO.md. Before each one, tell me exactly what to click, start the
+capture, and wait for me to say "done". Never send anything to a device, never install anything or run
+as admin without asking, never accept firmware updates. Re-check the device addresses for the hub
+(0cf2:a102) and AIO (0416:7395) first. After the last capture, write a short summary per capture into
+captures/NOTES.md (which device sent/received what), commit captures/filtered/ and NOTES.md, and push.
+```
