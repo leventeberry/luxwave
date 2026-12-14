@@ -125,6 +125,7 @@ class Device:
     planned: list = []             # effects being decoded for this device (shown as "coming soon")
     soft_effects: list = []        # effects LuxWave animates itself (frame() ~30x/s from the engine)
     lighting = True                # False for non-light devices (e.g. an LCD screen)
+    preset_colors: set = set()     # effects that ignore the chosen colors (built into the device)
 
     def __init__(self, usb=None, board=None):
         self.usb = usb

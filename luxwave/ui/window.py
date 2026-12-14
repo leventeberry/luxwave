@@ -239,7 +239,8 @@ class Window(Adw.ApplicationWindow):
         def get():
             st = self.store.state_for(device.id if device else None)
             effect = device.pick_effect(st.effect) if device else st.effect
-            return effect, st.rgb(), st.speed, st.brightness
+            colors = None if device and effect in device.preset_colors else st.rgb()
+            return effect, colors, st.speed, st.brightness
         return get
 
     # ---------- lighting page ----------
@@ -321,7 +322,8 @@ class Window(Adw.ApplicationWindow):
             group = group or btn
             inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
             ov = Gtk.Overlay()
-            ov.set_child(Preview(lambda e=e: (e, self.store.state_for(key).rgb(),
+            presets = device.preset_colors if device else set()
+            ov.set_child(Preview(lambda e=e, presets=presets: (e, None if e in presets else self.store.state_for(key).rgb(),
                                               self.store.state_for(key).speed, 100), 54, radius=11))
             pill = None
             if rank[e] == 2:

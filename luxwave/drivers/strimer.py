@@ -53,6 +53,7 @@ class StrimerWireless(Device):
     icon = "network-wireless-symbolic"
     status = "verified"
     effects = ["static", *EFFECT_NAMES, "off"]
+    preset_colors = set(EFFECT_NAMES)       # these use L-Connect's built-in colors (previews show a palette)
     max_colors = 1
     settings = [
         Setting("tx_id", "Transmitter ID", "text", "",
