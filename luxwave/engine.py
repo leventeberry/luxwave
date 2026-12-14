@@ -1,4 +1,4 @@
-"""Luxwave engine: the one background process that talks to lighting hardware.
+"""LuxWave engine: the one background process that talks to lighting hardware.
 
 - Watches ~/.config/luxwave/state.json; when a device's look changes, applies it.
 - Hardware effects are sent once (on a worker thread, so slow devices don't block others).
@@ -81,7 +81,7 @@ class Engine:
         try:
             fcntl.flock(self.lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise SystemExit("Luxwave engine already running")
+            raise SystemExit("LuxWave engine already running")
         self.stop = False
         self.lock = threading.Lock()
         self.native, self.bridged, self.bridge = [], [], None

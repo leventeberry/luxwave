@@ -45,7 +45,7 @@ openrgb --noautoconnect -d 2 -m "Color wave" -c FF0000,00FF00,0000FF,FF00FF -s 5
 Only Static/Off are flagged savable to the chip; Color wave likely resets on full power-off → re-apply at login.
 
 ## Dragon (onboard LED) experiments — 2026-12-13 evening
-Tools: `tools/msi_dump_settings.py`, `tools/msi_onboard_test.py`, `tools/msi_steps.py`.
+Tools: `tools/msi_dump_settings.py` (the experiment scripts were folded into `luxwave/drivers/msi761.py`).
 
 | # | State before | Sent | Rear fan + case (JARGB 1/2) | Hub fans (JAF) | Dragon |
 |---|---|---|---|---|---|

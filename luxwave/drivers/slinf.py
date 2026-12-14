@@ -29,6 +29,9 @@ def _brightness(pct):
 
 class SLInfinity(Device):
     driver = "slinf"
+    usb_id = (VID, PID)
+    name = "Fan hub"
+    vendor = "Lian Li Uni Hub SL-Infinity"
     icon = "weather-windy-symbolic"
     status = "verified"
     effects = ["rainbow", "static", "breathing", "spectrum", "meteor", "runway", "tide", "mixing",
@@ -37,18 +40,6 @@ class SLInfinity(Device):
     openrgb_detectors = ["Lian Li Uni Hub - SL Infinity"]
     settings = [Setting(f"fans_port{p}", f"Fans on port {p}", "int", 4, 0, 6,
                         "How many fans are chained on this hub port") for p in range(1, 5)]
-
-    @classmethod
-    def match(cls, usb, board):
-        return usb.vid == VID and usb.pid == PID
-
-    @property
-    def name(self):
-        return "Fan hub"
-
-    @property
-    def vendor(self):
-        return "Lian Li Uni Hub SL-Infinity"
 
     def describe(self):
         n = sum(int(self.options[f"fans_port{p}"]) for p in range(1, 5))

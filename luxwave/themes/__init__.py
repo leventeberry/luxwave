@@ -27,27 +27,24 @@ class ThemeError(Exception):
 
 
 class Theme:
-    def __init__(self, folder):
+    def __init__(self, folder, data=None):
+        """data: build a theme in memory (e.g. one picture filling the screen) instead of reading theme.json."""
         self.folder = folder
-        path = os.path.join(folder, "theme.json")
-        try:
-            with open(path) as f:
-                self.data = json.load(f)
-        except (OSError, ValueError) as e:
-            raise ThemeError(f"can't read theme.json: {e}")
+        self.data = data
+        if data is None:
+            try:
+                with open(os.path.join(folder, "theme.json")) as f:
+                    self.data = json.load(f)
+            except (OSError, ValueError) as e:
+                raise ThemeError(f"can't read theme.json: {e}")
         if self.data.get("format") != FORMAT:
-            raise ThemeError(f"unsupported theme format {self.data.get('format')!r} (this Luxwave reads {FORMAT})")
+            raise ThemeError(f"unsupported theme format {self.data.get('format')!r} (this LuxWave reads {FORMAT})")
         if not isinstance(self.data.get("elements"), list):
             raise ThemeError("theme.json needs an \"elements\" list")
         self.id = _safe_id(self.data.get("id") or os.path.basename(folder))
         self.name = str(self.data.get("name") or self.id)
         self.author = str(self.data.get("author") or "")
         self.builtin = os.path.abspath(folder).startswith(os.path.abspath(BUILTIN))
-
-    @property
-    def preview(self):
-        p = os.path.join(self.folder, "preview.png")
-        return p if os.path.exists(p) else None
 
     def asset(self, rel):
         """Resolve an asset path inside the theme folder only (no ../ escapes)."""
@@ -230,11 +227,7 @@ class Renderer:
                 path = self.theme.asset(rel)
             except ThemeError:
                 return None
-            clip = self.clips.get(path)
-            if clip is None or clip.dead:
-                if clip:
-                    clip.close()
-                clip = self.clips[path] = Clip(path)
+            clip = self.clips.get(path) or self.clips.setdefault(path, Clip(path))
             self._used.add(path)
             return clip.surface()
         if rel in self.images:
@@ -471,16 +464,6 @@ class Renderer:
             cr.stroke()
 
 
-def render_png(theme_id, path, values=None, accent=(0.63, 0.0, 1.0), size=480):
-    import cairo
-    surf = cairo.ImageSurface(cairo.FORMAT_RGB24, size, size)
-    r = Renderer(get_theme(theme_id), accent)
-    vals = values or {"cpu.temp": 52, "cpu.load": 18, "gpu.temp": 41, "gpu.load": 7, "ram.used": 37,
-                      "gpu.name": "RTX 3050"}
-    r.draw(cairo.Context(surf), size, vals, time.monotonic())
-    surf.write_to_png(path)
-
-
 def save_theme(theme: Theme):
     """Write theme.json atomically (the engine hot-reloads it)."""
     path = os.path.join(theme.folder, "theme.json")
@@ -505,7 +488,7 @@ def duplicate_theme(theme: Theme, name=None):
     new_id = _unique_id(_safe_id(name))
     dest = os.path.join(USER, new_id)
     os.makedirs(USER, exist_ok=True)
-    shutil.copytree(theme.folder, dest, ignore=shutil.ignore_patterns("preview.png"))
+    shutil.copytree(theme.folder, dest)
     t = Theme(dest)
     t.data.update(id=new_id, name=name, author="")
     save_theme(t)

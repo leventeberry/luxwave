@@ -1,6 +1,6 @@
-# Luxwave architecture
+# LuxWave architecture
 
-Luxwave controls RGB lighting on Linux. It is not tied to one PC: hardware is detected at startup and each
+LuxWave controls RGB lighting on Linux. It is not tied to one PC: hardware is detected at startup and each
 device is handled by a driver.
 
 ## Layers

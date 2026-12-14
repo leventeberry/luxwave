@@ -48,7 +48,7 @@ Bytes 0–3 look like the data length (19 for static, 1303 for RainbowWave). The
 - ~~Whether the message id must increase~~: a fresh time-based id works, see below.
 
 ## Confirmed from Linux (2026-12-14)
-`tools/strimer_static.py 0000fe` turned the Strimer from static red to **blue**, with no init or handshake.
+A test script (now `luxwave/drivers/strimer.py`) sending `0000fe` turned the Strimer from static red to **blue**, with no init or handshake.
 It sends 20 cycles (about 3 s) of c0 + blanks, c1 + blanks through TX 0416:8040 EP 0x01, with a fresh message ID.
 This answers two open questions:
 - A short burst is enough. The color stays after the script exits.

@@ -1,0 +1,14 @@
+name: Device support request
+description: Ask for a device LuxWave doesn't support yet
+labels: [device-request]
+body:
+  - type: markdown
+    attributes:
+      value: "Tip: LuxWave fills this in for you — click the device under **Not supported yet** → **Request support**."
+  - type: textarea
+    id: details
+    attributes:
+      label: Device details
+      description: USB ID, name, and what it lights up.
+    validations:
+      required: true

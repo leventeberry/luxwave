@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: archlinux:latest        # same stack LuxWave is built on (GTK4 + libadwaita + ffmpeg)
+    steps:
+      - name: Install system packages
+        run: |
+          pacman -Syu --noconfirm --needed python python-pip python-gobject gtk4 libadwaita python-cairo \
+            python-hidapi python-pyusb ffmpeg xorg-server-xvfb python-pytest git
+          pip install --break-system-packages openrgb-python==0.3.8 ruff
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Lint
+        run: ruff check .
+      - name: Test (UI tests run under a virtual display)
+        run: xvfb-run -a env GDK_BACKEND=x11 python -m pytest -q

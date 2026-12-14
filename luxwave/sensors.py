@@ -10,7 +10,6 @@ import os
 import shutil
 import subprocess
 import threading
-import time
 
 
 def _read(path, default=None):

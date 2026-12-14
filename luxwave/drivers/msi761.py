@@ -37,14 +37,13 @@ def _profile(board):
 
 class MSI761(Device):
     driver = "msi761"
+    usb_id = (VID, PID)
+    name = "Motherboard lighting"
+    description = "Onboard LEDs + ARGB headers (JARGB 1–3)"
     icon = "computer-symbolic"
     effects = ["rainbow", "static", "breathing", "fire", "lightning", "meteor", "color_ring", "off"]
     max_colors = 1
     openrgb_detectors = ["MSI Mystic Light Common", "MSI Mystic Light X870"]
-
-    @classmethod
-    def match(cls, usb, board):
-        return usb.vid == VID and usb.pid == PID
 
     def __init__(self, usb=None, board=None):
         super().__init__(usb, board)
@@ -52,15 +51,8 @@ class MSI761(Device):
         self.status = "verified" if self.profile["verified"] else "experimental"
 
     @property
-    def name(self):
-        return "Motherboard lighting"
-
-    @property
     def vendor(self):
         return "MSI " + ((self.board or {}).get("name") or "Mystic Light")
-
-    def describe(self):
-        return "Onboard LEDs + ARGB headers (JARGB 1–3)"
 
     def _open(self):
         dev = hid.device()

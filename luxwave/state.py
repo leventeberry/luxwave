@@ -8,11 +8,6 @@ from .drivers.base import State
 DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "luxwave")
 PATH = os.path.join(DIR, "state.json")
 
-# one-time move from the working name's folder
-_OLD = os.path.join(os.path.dirname(DIR), "prism")
-if os.path.isdir(_OLD) and not os.path.exists(DIR):
-    os.rename(_OLD, DIR)
-
 
 class Store:
     def __init__(self):
@@ -22,9 +17,6 @@ class Store:
                 self.data.update(json.load(f))
         except (OSError, ValueError):
             pass
-        if self.data.pop("sync", None) is not None:   # old model: per-device looks only when unsynced
-            for d in self.data["devices"].values():
-                d.pop("state", None)
 
     def save(self):
         os.makedirs(DIR, exist_ok=True)

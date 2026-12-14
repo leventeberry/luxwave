@@ -35,3 +35,31 @@ def issue_url(unsupported, text):
     q = urllib.parse.urlencode({"title": f"Support request: {u.product or u.ids} ({u.ids})",
                                 "body": text, "labels": "device-request"})
     return f"{REPO}/issues/new?{q}"
+
+
+def system_info(devices=(), errors=None):
+    """For help requests: versions and what was detected. Device names only, never serial numbers."""
+    import os
+    from . import VERSION
+    distro = ""
+    try:
+        for line in open("/etc/os-release"):
+            if line.startswith("PRETTY_NAME="):
+                distro = line.split("=", 1)[1].strip().strip('"')
+    except OSError:
+        pass
+    lines = [f"- LuxWave {VERSION}", f"- OS: {distro or platform.system()} · kernel {platform.release()}",
+             f"- Desktop: {os.environ.get('XDG_CURRENT_DESKTOP', '?')} · Python {platform.python_version()}",
+             "- Devices: " + (", ".join(sorted({f'{d.name} ({d.driver})' for d in devices})) or "none found")]
+    if errors:
+        lines.append("- Errors: " + "; ".join(f"{k.split(':')[0]}: {v}" for k, v in errors.items()))
+    return "\n".join(lines)
+
+
+def help_url(kind, title, text):
+    """kind 'question' -> GitHub Discussions Q&A; 'bug' -> a new issue. Both prefilled, nothing sent until submitted."""
+    if kind == "question":
+        q = urllib.parse.urlencode({"category": "q-a", "title": title, "body": text})
+        return f"{REPO}/discussions/new?{q}"
+    q = urllib.parse.urlencode({"title": title, "body": text, "labels": "bug"})
+    return f"{REPO}/issues/new?{q}"

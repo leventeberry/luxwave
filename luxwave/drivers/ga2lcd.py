@@ -2,7 +2,7 @@
 
 HID report ID 0x01 (64 B): `01 83 <len u32 BE=19> 00 03 <level> 00 R G B 00..` (docs/ga2-lcd.md).
 level 04/03/02 = 100/75/50 %. Only static color exists in hardware; breathing and color cycles are
-animated by Luxwave (one 64-byte report per frame).
+animated by LuxWave (one 64-byte report per frame).
 """
 import glob
 import os
@@ -22,31 +22,19 @@ def _hidraw():
 
 class GalahadLCD(Device):
     driver = "ga2lcd"
+    usb_id = (VID, PID)
+    name = "AIO pump ring"
+    vendor = "Lian Li Galahad II LCD"
+    description = "Ring around the pump screen"
     icon = "weather-clear-symbolic"
     status = "verified"
     effects = ["static", "breathing", "rainbow", "spectrum", "off"]
     soft_effects = ["breathing", "rainbow", "spectrum"]
     max_colors = 4
-    planned = []
 
     def __init__(self, usb=None, board=None):
         super().__init__(usb, board)
         self._fd = None
-
-    @classmethod
-    def match(cls, usb, board):
-        return usb.vid == VID and usb.pid == PID
-
-    @property
-    def name(self):
-        return "AIO pump ring"
-
-    @property
-    def vendor(self):
-        return "Lian Li Galahad II LCD"
-
-    def describe(self):
-        return "Ring around the pump screen"
 
     def _write(self, rgb):
         r, g, b = cap460(rgb)

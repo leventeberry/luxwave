@@ -1,7 +1,7 @@
-# Luxwave screen themes (format v1)
+# LuxWave screen themes (format v1)
 
 A **screen theme** describes what an LCD screen shows: layout, colors, fonts, animation and which live
-values (temperatures, load, time …) go where. Luxwave draws it ~24 times a second with live data.
+values (temperatures, load, time …) go where. LuxWave draws it ~24 times a second with live data.
 
 Themes are **data only** — JSON plus images/fonts. No scripts, so a downloaded theme can't run code.
 
@@ -16,7 +16,7 @@ my-theme/
   assets/…            optional images (PNG/JPG/SVG), animated GIFs, short videos (MP4/WebM/MOV) and fonts (TTF/OTF)
 ```
 
-Install: Luxwave → AIO screen → **Import theme…**, or copy the folder to `~/.config/luxwave/themes/`.
+Install: LuxWave → AIO screen → **Import theme…**, or copy the folder to `~/.config/luxwave/themes/`.
 
 ## theme.json
 

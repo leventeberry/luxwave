@@ -75,9 +75,9 @@ The ring changes immediately; L-Connect has no Apply step for it.
 - The "bulk" endpoints are really **HID interrupt** endpoints on interface 1. The HID report descriptor has
   report ID `01` (63 B + ID = 64 B) and report ID `02` (1023 B + ID = 1024 B).
   So the message "type" byte `01`/`02` is the HID report ID, and messages are written as plain hidraw reports.
-- `tools/ga2_ring.py 00ff00` wrote one 64-byte report to the AIO's hidraw node (`01 83 …`), and the ring turned
+- A test script (now `luxwave/drivers/ga2lcd.py`) sending `00ff00` wrote one 64-byte report to the AIO's hidraw node (`01 83 …`), and the ring turned
   from red to **green**. No init sequence and no `01 86` first. This confirms the green byte is at index 5.
-- `tools/ga2_screen.py <pct>` (`02 0c` brightness): the device **accepts and echoes** it, but switching
+- A brightness test (`02 0c`, now in `luxwave/drivers/ga2lcd_screen.py`): the device **accepts and echoes** it, but switching
   between 5% and 100% made no visible change while the screen showed its built-in Lian Li logo (no video stream).
   Likely theory: brightness only applies to streamed content. Retest once we send our own `02 0d` frames.
 

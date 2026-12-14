@@ -1,0 +1,84 @@
+"""Builds every page of the window and the theme editor with fake devices (needs a display)."""
+import os
+
+import pytest
+
+if not (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")):
+    pytest.skip("no display", allow_module_level=True)
+gi = pytest.importorskip("gi")
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw  # noqa: E402
+
+from conftest import usb  # noqa: E402
+from luxwave.detect import Unsupported  # noqa: E402
+from luxwave.drivers import ga2lcd, ga2lcd_screen, msi761, slinf, strimer  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def window():
+    from luxwave.ui import window as W
+    Adw.init()
+    devices = [slinf.SLInfinity(usb(0x0CF2, 0xA102)), msi761.MSI761(usb(0x0DB0, 0x0076), {}),
+               ga2lcd.GalahadLCD(usb(0x0416, 0x7395)), ga2lcd_screen.GalahadScreen(usb(0x0416, 0x7395)),
+               strimer.StrimerWireless(usb(0x0416, 0x8040))]
+    unsupported = [Unsupported(usb(0x1B1C, 0x1234), "Possible RGB controller")]
+    mp = pytest.MonkeyPatch()
+    mp.setattr(W, "scan", lambda: (list(devices), list(unsupported), {"name": "Test board"}))
+    mp.setattr(W, "start_bridge", lambda native, spawn=False: (_ for _ in ()).throw(RuntimeError("no OpenRGB")))
+    mp.setattr(W.engine, "ensure_running", lambda: False)
+    mp.setattr(W.engine, "send_command", lambda **kw: None)
+    app = Adw.Application(application_id="io.github.test.LuxWaveUI")
+    app.register(None)
+    win = W.Window(app)
+    yield W, win
+    win.shutdown()
+    mp.undo()
+
+
+def test_every_page_builds(window):
+    W, win = window
+    keys = [W.ALL] + [d.id for d in win.devices] + ["unsupported:0"]
+    for key in keys:
+        win._select(key)
+        assert win.current == key
+        assert win.content_page.get_child() is not None
+
+
+def test_changes_save_and_all_devices_resyncs(window, fresh_state):
+    W, win = window
+    ring = next(d for d in win.devices if d.driver == "ga2lcd")
+    win._change(ring.id, effect="breathing")
+    assert win.store.is_custom(ring.id)
+    win._change(None, colors=["#00ff00"])
+    assert not win.store.is_custom(ring.id)                  # All devices wins
+    assert win.store.state_for(ring.id).colors == ["#00ff00"]
+    win._set_color(None, 1, "#0000ff")
+    assert win.store.state_for(None).colors == ["#00ff00", "#0000ff"]
+
+
+def test_menu_dialogs_open(window):
+    W, win = window
+    win.help()
+    win.about()
+    win.donate()
+
+
+def test_editor_adds_and_edits_every_element(window):
+    from luxwave import themes
+    from luxwave.ui.editor import NEW, Editor
+    W, win = window
+    th = themes.new_theme("UI test")
+    ed = Editor(win, th, "ga2screen:0416:7395", win.store)
+    ed._pick_image = lambda el, key="src": None
+    for kind in NEW:
+        ed._add(kind)
+        assert ed.elements[-1]["type"] == kind and ed.sel == len(ed.elements) - 1
+    ed._dup()
+    ed._move(-1)
+    ed._delete()
+    ed._select(None)                                          # background / theme panel
+    ed._save()
+    assert len(themes.Theme(th.folder).data["elements"]) == len(NEW) + 1
+    ed.close()
+    themes.delete_theme(th)

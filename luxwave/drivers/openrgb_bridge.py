@@ -1,7 +1,7 @@
-"""OpenRGB bridge: everything OpenRGB supports (keyboards, mice, RAM, GPUs, …) becomes a Luxwave device.
+"""OpenRGB bridge: everything OpenRGB supports (keyboards, mice, RAM, GPUs, …) becomes a LuxWave device.
 
-Luxwave runs its own headless OpenRGB server with a private config folder and port, so the user's
-own OpenRGB setup is untouched. Detectors for hardware that Luxwave drives natively are switched
+LuxWave runs its own headless OpenRGB server with a private config folder and port, so the user's
+own OpenRGB setup is untouched. Detectors for hardware that LuxWave drives natively are switched
 off in that config, so the two never fight (e.g. OpenRGB's MSI init turns the dragon LEDs off).
 """
 import copy
@@ -41,7 +41,7 @@ def _port_open():
 
 
 class OpenRGBService:
-    """Starts (if needed) and connects to Luxwave's private OpenRGB server."""
+    """Starts (if needed) and connects to LuxWave's private OpenRGB server."""
 
     def __init__(self, skip_detectors=()):
         self.skip = set(skip_detectors)
@@ -76,7 +76,7 @@ class OpenRGBService:
         while time.monotonic() < deadline:
             if _port_open():
                 try:
-                    self.client = OpenRGBClient("127.0.0.1", PORT, "Luxwave")
+                    self.client = OpenRGBClient("127.0.0.1", PORT, "LuxWave")
                     break
                 except (OSError, ConnectionError, TimeoutError):
                     pass
@@ -100,7 +100,7 @@ class OpenRGBService:
             self.client.disconnect()
         except Exception:
             pass
-        self.client = OpenRGBClient("127.0.0.1", PORT, "Luxwave")
+        self.client = OpenRGBClient("127.0.0.1", PORT, "LuxWave")
         return self.client
 
     def stop(self):

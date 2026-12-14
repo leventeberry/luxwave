@@ -86,6 +86,11 @@ class Setting:
 
 class Device:
     driver = "base"
+    usb_id = None                    # (vid, pid) this driver handles
+    name = "Device"
+    vendor = ""
+    description = ""                 # one line: what this device lights
+    vidpid = None                    # "vvvv:pppp" for devices without a UsbDevice (OpenRGB)
     icon = "applications-graphics-symbolic"
     status = "experimental"          # "verified" once tested on real hardware
     effects = ["static", "off"]
@@ -93,7 +98,7 @@ class Device:
     settings: list = []
     openrgb_detectors: list = []   # OpenRGB detectors to switch off when this driver is active
     planned: list = []             # effects being decoded for this device (shown as "coming soon")
-    soft_effects: list = []        # effects Luxwave animates itself (frame() ~30x/s from the engine)
+    soft_effects: list = []        # effects LuxWave animates itself (frame() ~30x/s from the engine)
     lighting = True                # False for non-light devices (e.g. an LCD screen)
 
     def __init__(self, usb=None, board=None):
@@ -101,22 +106,17 @@ class Device:
         self.board = board
         self.options = {s.key: s.default for s in self.settings}
 
+    @classmethod
+    def match(cls, usb, board):
+        return cls.usb_id is not None and (usb.vid, usb.pid) == cls.usb_id
+
     # identity
     @property
     def id(self):
         return f"{self.driver}:{self.usb.vid:04x}:{self.usb.pid:04x}" if self.usb else self.driver
 
-    @property
-    def name(self):
-        return "Device"
-
-    @property
-    def vendor(self):
-        return ""
-
     def describe(self):
-        """One line: what this device lights."""
-        return ""
+        return self.description
 
     def pick_effect(self, effect):
         if effect in self.effects:

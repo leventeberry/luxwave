@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Add Luxwave to the app launcher (per user, no root). Run from anywhere: tools/install-desktop.sh
+# Add LuxWave to the app launcher (per user, no root). Run from anywhere: tools/install-desktop.sh
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PY="$ROOT/.venv/bin/python"
@@ -11,7 +11,7 @@ cp "$ROOT/data/io.github.leventeberry.Luxwave.svg" "$ICONS/"
 cat > "$APPS/io.github.leventeberry.Luxwave.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
-Name=Luxwave
+Name=LuxWave
 GenericName=RGB Lighting
 Comment=Control your PC's RGB lighting
 Exec=$PY -m luxwave

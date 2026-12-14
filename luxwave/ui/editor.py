@@ -1,18 +1,18 @@
 """Screen theme editor: drag elements on a live canvas, edit properties, see it on the real screen."""
 import copy
 import os
-import shutil
 import time
 
 import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
 from .. import engine  # noqa: E402
 from ..sensors import Stats  # noqa: E402
 from ..themes import Renderer, export_theme, flat_values, save_theme  # noqa: E402
+from .util import copy_into, hex_rgba, pick_file, rgba_hex  # noqa: E402
 
 VALUES = [("cpu.temp", "CPU temperature"), ("cpu.load", "CPU load"), ("gpu.temp", "GPU temperature"),
           ("gpu.load", "GPU load"), ("ram.used", "Memory used")]
@@ -34,16 +34,6 @@ KIND_NAMES = {"text": "Text", "gauge": "Gauge", "bar": "Bar", "circle": "Circle"
               "image": "Picture / GIF / video"}
 ICONS = {"text": "format-text-bold-symbolic", "gauge": "speedometer-symbolic", "bar": "view-continuous-symbolic",
          "circle": "media-record-symbolic", "image": "image-x-generic-symbolic"}
-
-
-def _hex(rgba):
-    return "#{:02x}{:02x}{:02x}".format(*(round(c * 255) for c in (rgba.red, rgba.green, rgba.blue)))
-
-
-def _rgba(h):
-    c = Gdk.RGBA()
-    c.parse(h[:7] if h and h.startswith("#") else "#ffffff")
-    return c
 
 
 class Editor(Adw.Window):
@@ -341,7 +331,7 @@ class Editor(Adw.Window):
         row = Adw.ComboRow(title=title, model=Gtk.StringList.new([m[1] for m in modes]))
         row.set_selected([m[0] for m in modes].index(cur))
         btn = Gtk.ColorDialogButton(dialog=Gtk.ColorDialog(with_alpha=False), valign=Gtk.Align.CENTER)
-        btn.set_rgba(_rgba(spec if isinstance(spec, str) else "#ffffff"))
+        btn.set_rgba(hex_rgba(spec if isinstance(spec, str) else "#ffffff"))
         btn.set_visible(cur == "custom")
         row.add_suffix(btn)
 
@@ -349,10 +339,10 @@ class Editor(Adw.Window):
             m = modes[r.get_selected()][0]
             btn.set_visible(m == "custom")
             el[key] = ({"from": "accent", "to": "temperature"} if m == "gradient"
-                       else _hex(btn.get_rgba()) if m == "custom" else m)
+                       else rgba_hex(btn.get_rgba()) if m == "custom" else m)
             self._changed()
         row.connect("notify::selected", mode_changed)
-        btn.connect("notify::rgba", lambda b, _p: (el.__setitem__(key, _hex(b.get_rgba())), self._changed()))
+        btn.connect("notify::rgba", lambda b, _p: (el.__setitem__(key, rgba_hex(b.get_rgba())), self._changed()))
         lb.append(row)
 
     def _show_props(self):
@@ -470,28 +460,14 @@ class Editor(Adw.Window):
                                     wrap=True, xalign=0, css_classes=["dim-label"], margin_top=10))
 
     def _pick_image(self, el, key="src"):
-        filt = Gtk.FileFilter(name="Pictures, GIFs and videos")
-        filt.add_mime_type("image/*")
-        filt.add_mime_type("video/*")
-        filters = Gio.ListStore.new(Gtk.FileFilter)
-        filters.append(filt)
-        dlg = Gtk.FileDialog(title="Choose a picture, GIF or video", filters=filters, default_filter=filt)
-
-        def done(d, res):
-            try:
-                src = d.open_finish(res).get_path()
-            except GLib.Error:
-                return
-            assets = os.path.join(self.theme.folder, "assets")
-            os.makedirs(assets, exist_ok=True)
-            dest = os.path.join(assets, os.path.basename(src))
-            if os.path.abspath(src) != os.path.abspath(dest):
-                shutil.copyfile(src, dest)                      # themes carry their own assets
-            el[key] = "assets/" + os.path.basename(src)
+        def done(src):
+            dest = copy_into(src, os.path.join(self.theme.folder, "assets"))   # themes carry their own assets
+            el[key] = "assets/" + os.path.basename(dest)
             self.renderer.images.clear()
             self._changed(refresh_layers=True)
             self._show_props()
-        dlg.open(self, None, done)
+        pick_file(self, "Choose a picture, GIF or video", done, "Pictures, GIFs and videos",
+                  mimes=("image/*", "video/*"))
 
     # ---------- live + export ----------
     def _toggle_live(self, sw, _p):
@@ -502,16 +478,8 @@ class Editor(Adw.Window):
             engine.ensure_running()
 
     def _export(self):
-        dlg = Gtk.FileDialog(title="Export theme", initial_name=f"{self.theme.id}.lxtheme")
-
-        def done(d, res):
-            try:
-                path = d.save_finish(res).get_path()
-            except GLib.Error:
-                return
-            self._save()
-            export_theme(self.theme, path)
-        dlg.save(self, None, done)
+        self._save()
+        pick_file(self, "Export theme", lambda path: export_theme(self.theme, path), save_as=f"{self.theme.id}.lxtheme")
 
     def _close(self, *_):
         if self._save_timer:

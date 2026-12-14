@@ -1,4 +1,4 @@
-"""Luxwave main window (GTK4 + libadwaita)."""
+"""LuxWave main window (GTK4 + libadwaita)."""
 import os
 import shutil
 import subprocess
@@ -13,28 +13,19 @@ gi.require_version("Adw", "1")
 gi.require_version("Gdk", "4.0")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
-from .. import APP_ID, APP_NAME, report  # noqa: E402
+from .. import APP_ID, APP_NAME, DONATE_URL, REPO, VERSION, report  # noqa: E402
 from ..detect import scan, start_bridge  # noqa: E402
-from ..drivers.base import EFFECTS, State  # noqa: E402
+from ..drivers.base import EFFECTS, hex_to_rgb  # noqa: E402
 from ..state import Store  # noqa: E402
 from .. import engine  # noqa: E402
 from . import preview  # noqa: E402
+from .util import copy_into, hex_rgba, paint, pick_file, rgba_hex  # noqa: E402
 
 HERE = os.path.dirname(__file__)
 ROOT = os.path.dirname(os.path.dirname(HERE))
 PRESETS = ["#ff0000", "#ff5a00", "#ffc800", "#00ff00", "#00ffc8", "#00b4ff", "#0000ff", "#8c00ff", "#ff00c8", "#ffffff"]
 UNIT = os.path.expanduser("~/.config/systemd/user/luxwave.service")
 ALL = "__all__"
-
-
-def rgba_hex(rgba):
-    return "#{:02x}{:02x}{:02x}".format(*(round(c * 255) for c in (rgba.red, rgba.green, rgba.blue)))
-
-
-def hex_rgba(h):
-    c = Gdk.RGBA()
-    c.parse(h)
-    return c
 
 
 class Preview(Gtk.DrawingArea):
@@ -91,12 +82,16 @@ class Window(Adw.ApplicationWindow):
         hb.set_title_widget(title)
         menu = Gio.Menu()
         menu.append("Rescan hardware", "win.rescan")
-        menu.append("Start Luxwave at login", "win.autostart")
+        menu.append("Start LuxWave at login", "win.autostart")
+        menu.append("Get help", "win.help")
+        menu.append("Support LuxWave ♥", "win.donate")
         menu.append("About", "win.about")
         hb.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu))
         tv.add_top_bar(hb)
 
-        for name, cb in (("rescan", lambda *_: (engine.send_command(rescan=True), self.rescan())), ("about", lambda *_: self.about())):
+        for name, cb in (("rescan", lambda *_: (engine.send_command(rescan=True), self.rescan())),
+                         ("about", lambda *_: self.about()), ("help", lambda *_: self.help()),
+                         ("donate", lambda *_: self.donate())):
             a = Gio.SimpleAction.new(name, None)
             a.connect("activate", cb)
             self.add_action(a)
@@ -357,7 +352,7 @@ class Window(Adw.ApplicationWindow):
         for i, h in enumerate(colors):
             b = Gtk.Button(css_classes=["slot"] + (["selected"] if i == self.slot else []),
                            tooltip_text="Click to select · click again to pick any color")
-            self._paint(b, h)
+            paint(b, h)
             b.connect("clicked", lambda _b, i=i, h=h: self._slot_clicked(key, i, h))
             crow.append(b)
         if len(colors) < max_colors:
@@ -377,9 +372,7 @@ class Window(Adw.ApplicationWindow):
         prow = Gtk.Box(spacing=8)
         for h in PRESETS:
             b = Gtk.Button(css_classes=["swatch"], tooltip_text=h)
-            prov = Gtk.CssProvider()
-            prov.load_from_string(f"button {{ background: {h}; }}")
-            b.get_style_context().add_provider(prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 2)
+            paint(b, h)
             b.connect("clicked", lambda *_, h=h: self._set_color(key, self.slot, h, rebuild=True))
             prow.append(b)
         panel.append(prow)
@@ -416,8 +409,7 @@ class Window(Adw.ApplicationWindow):
                     row.set_tooltip_text(s.help)
                     row.connect("apply", lambda r, s=s: self._option(device, s.key, r.get_text().strip()))
                 dl.append(row)
-            usb = getattr(device, "usb", None)
-            ids = usb.ids if usb else getattr(device, "vidpid", None)
+            ids = device.usb.ids if device.usb else device.vidpid
             where = f"USB {ids}" if ids else device.describe()
             info = Adw.ActionRow(title="Hardware", subtitle=f"{device.vendor}  ·  {where}")
             dl.append(info)
@@ -429,11 +421,6 @@ class Window(Adw.ApplicationWindow):
         self.content_page.set_title(title)
         self._update_accent(st)
         self._building = False
-
-    def _paint(self, widget, h):
-        prov = Gtk.CssProvider()
-        prov.load_from_string(f"button {{ background: {h}; }}")
-        widget.get_style_context().add_provider(prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 2)
 
     def _slot_clicked(self, key, i, h):
         if i != self.slot:
@@ -481,8 +468,7 @@ class Window(Adw.ApplicationWindow):
         return self._stats
 
     def _accent_rgb(self):
-        h = (self.store.data["global"].get("colors") or ["#a000ff"])[0].lstrip("#")
-        return tuple(int(h[k:k + 2], 16) / 255 for k in (0, 2, 4))
+        return tuple(c / 255 for c in hex_to_rgb((self.store.data["global"].get("colors") or ["#a000ff"])[0]))
 
     def _show_screen(self, device):
         from ..themes import Renderer, flat_values, list_themes
@@ -578,7 +564,7 @@ class Window(Adw.ApplicationWindow):
                               halign=Gtk.Align.START)
             pick.connect("clicked", lambda *_: self._pick_media(device))
             outer.append(pick)
-            outer.append(Gtk.Label(label="Square pictures look best. GIFs and videos loop; videos are cut at 60 s.",
+            outer.append(Gtk.Label(label="Square pictures look best. GIFs and videos loop.",
                                    xalign=0, wrap=True, css_classes=["dim-label"]))
         else:
             outer.append(Gtk.Label(label="The screen shows its built-in logo.", xalign=0,
@@ -630,18 +616,8 @@ class Window(Adw.ApplicationWindow):
 
     def _import_theme(self, device):
         from ..themes import ThemeError, import_theme
-        filt = Gtk.FileFilter(name="Luxwave themes (.lxtheme, .zip, theme.json)")
-        for pat in ("*.lxtheme", "*.zip", "theme.json"):
-            filt.add_pattern(pat)
-        filters = Gio.ListStore.new(Gtk.FileFilter)
-        filters.append(filt)
-        dlg = Gtk.FileDialog(title="Import a screen theme", filters=filters, default_filter=filt)
 
-        def done(d, res):
-            try:
-                path = d.open_finish(res).get_path()
-            except GLib.Error:
-                return
+        def done(path):
             try:
                 th = import_theme(path)
             except (ThemeError, OSError, ValueError) as e:
@@ -649,34 +625,14 @@ class Window(Adw.ApplicationWindow):
                 return
             self._set_screen(device, mode="theme", theme=th.id)
             self.toast(f"Installed {th.name}")
-        dlg.open(self, None, done)
+        pick_file(self, "Import a screen theme", done, f"{APP_NAME} themes (.lxtheme, .zip, theme.json)",
+                  patterns=("*.lxtheme", "*.zip", "theme.json"))
 
     def _pick_media(self, device):
-        filt = Gtk.FileFilter(name="Images, GIFs and videos")
-        for m in ("image/*", "video/*"):
-            filt.add_mime_type(m)
-        filters = Gio.ListStore.new(Gtk.FileFilter)
-        filters.append(filt)
-        dlg = Gtk.FileDialog(title="Choose what to show on the AIO screen", filters=filters, default_filter=filt)
-
-        def done(d, res):
-            try:
-                f = d.open_finish(res)
-            except GLib.Error:
-                return
-            src = f.get_path()
-            media = os.path.join(os.path.dirname(self.store_path()), "media")
-            os.makedirs(media, exist_ok=True)
-            dest = os.path.join(media, os.path.basename(src))   # keep our own copy
-            if os.path.abspath(src) != os.path.abspath(dest):
-                shutil.copyfile(src, dest)
-            self._set_screen(device, mode="media", source=dest)
-            self.toast("Converting for the screen… it appears in a few seconds.")
-        dlg.open(self, None, done)
-
-    def store_path(self):
-        from ..state import PATH
-        return PATH
+        from ..state import DIR
+        pick_file(self, "Choose what to show on the AIO screen",
+                  lambda src: self._set_screen(device, mode="media", source=copy_into(src, os.path.join(DIR, "media"))),
+                  "Images, GIFs and videos", mimes=("image/*", "video/*"))
 
     def _set_screen(self, device, rebuild=True, **kw):
         self.store.set_screen(device.id, **kw)
@@ -723,7 +679,7 @@ class Window(Adw.ApplicationWindow):
                 self.get_clipboard().set(text)
                 self.toast("Copied — paste it into a GitHub issue or message.")
             elif r == "open":
-                Gtk.UriLauncher.new(report.issue_url(u, text)).launch(self, None, None)
+                self.open_url(report.issue_url(u, text))
         dlg.choose(self, None, done)
 
     # ---------- changes ----------
@@ -742,7 +698,7 @@ class Window(Adw.ApplicationWindow):
         self.store.set_state(key, st)
         self.store.save()
         self._update_accent(st)
-        self._schedule_apply(key)
+        engine.ensure_running()        # settings are saved; the engine notices and applies them
         if became_custom:
             GLib.idle_add(lambda: (self.rescan(native=False), False)[1])   # show the "custom" badge
         elif rebuild and "effect" in kw:
@@ -766,10 +722,6 @@ class Window(Adw.ApplicationWindow):
             self._show_lighting(dev)
         return False
 
-    def _schedule_apply(self, key):
-        """Settings are already saved; the engine notices the change and applies it."""
-        engine.ensure_running()
-
     def identify(self, targets):
         engine.send_command(identify=[d.id for d in targets])
 
@@ -781,7 +733,7 @@ class Window(Adw.ApplicationWindow):
     def _option(self, device, key, value):
         self.store.set_option(device, key, value)
         self.store.save()
-        self._schedule_apply(device.id)
+        engine.ensure_running()
 
     def _follow_all(self, device):
         self.store.clear_custom(device.id)
@@ -830,21 +782,69 @@ WantedBy=default.target
 """)
                 subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
                 subprocess.run(["systemctl", "--user", "enable", "luxwave.service"], check=True)
-                self.toast("Luxwave will start in the background at every login.")
+                self.toast("LuxWave will start in the background at every login.")
             else:
                 subprocess.run(["systemctl", "--user", "disable", "luxwave.service"])
                 if os.path.exists(UNIT):
                     os.remove(UNIT)
                 subprocess.run(["systemctl", "--user", "daemon-reload"])
-                self.toast("Luxwave will no longer start at login.")
+                self.toast("LuxWave will no longer start at login.")
             action.set_state(value)
         except (OSError, subprocess.CalledProcessError) as e:
             self.toast(f"Couldn't change login setting: {e}")
 
     def about(self):
-        Adw.AboutDialog(application_name=APP_NAME, version="0.1",
-                        comments="RGB lighting control for Linux",
-                        developer_name="Luxwave contributors").present(self)
+        dlg = Adw.AboutDialog(application_name=APP_NAME, version=VERSION, application_icon=APP_ID,
+                              comments="RGB lighting and AIO screen control for Linux", website=REPO,
+                              issue_url=f"{REPO}/issues", license_type=Gtk.License.GPL_3_0,
+                              developer_name="LuxWave contributors")
+        if DONATE_URL:
+            dlg.add_link("Support LuxWave", DONATE_URL)
+        dlg.present(self)
+
+    def open_url(self, url):
+        Gtk.UriLauncher.new(url).launch(self, None, None)
+
+    def donate(self):
+        if DONATE_URL:
+            self.open_url(DONATE_URL)
+        else:
+            self.toast("The tip jar is coming soon. Thanks for wanting to support LuxWave!")
+
+    QUICK_FIXES = ("• Lights don't change? Close other RGB apps (OpenRGB, vendor tools), then Menu → Rescan hardware.\n"
+                   "• A device is missing? Install the udev rules (see README), then unplug/replug or reboot.\n"
+                   "• No keyboard, mouse or RAM? Install OpenRGB — LuxWave uses it for those.\n"
+                   "• AIO screen stays on the logo? Install ffmpeg.")
+
+    def help(self):
+        info = report.system_info(self.devices, engine.read_status().get("errors"))
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box.append(Gtk.Label(label="What's going on?", xalign=0, css_classes=["heading"]))
+        desc = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, top_margin=8, bottom_margin=8,
+                            left_margin=8, right_margin=8, css_classes=["card"])
+        box.append(Gtk.ScrolledWindow(child=desc, min_content_height=110, min_content_width=520))
+        box.append(Gtk.Label(label="Shared with your message (no serial numbers or personal info):",
+                             xalign=0, css_classes=["dim-label", "caption"]))
+        box.append(Gtk.Label(label=info, xalign=0, wrap=True, selectable=True, css_classes=["caption"]))
+        dlg = Adw.AlertDialog(heading="Get help", body=self.QUICK_FIXES)
+        dlg.set_extra_child(box)
+        for rid, label in (("cancel", "Cancel"), ("copy", "Copy"), ("bug", "Report a bug"),
+                           ("question", "Ask a question")):
+            dlg.add_response(rid, label)
+        dlg.set_response_appearance("question", Adw.ResponseAppearance.SUGGESTED)
+
+        def done(d, res):
+            r = d.choose_finish(res)
+            buf = desc.get_buffer()
+            text = buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False).strip()
+            body = f"{text or '(describe the problem here)'}\n\n---\n{info}"
+            if r == "copy":
+                self.get_clipboard().set(body)
+                self.toast("Copied — paste it wherever you're asking for help.")
+            elif r in ("bug", "question"):
+                title = (text.splitlines() or ["Help with LuxWave"])[0][:80]
+                self.open_url(report.help_url(r, title, body))
+        dlg.choose(self, None, done)
 
 
 class App(Adw.Application):

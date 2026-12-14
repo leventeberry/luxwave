@@ -1,0 +1,17 @@
+name: Bug report
+description: Something in LuxWave doesn't work
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: info
+    attributes:
+      label: System info
+      description: In LuxWave, Menu → Get help → Copy pastes this for you (no serial numbers).
+      render: markdown

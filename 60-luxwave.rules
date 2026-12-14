@@ -1,4 +1,4 @@
-# Luxwave: give the logged-in desktop user access to lighting controllers (no root needed at runtime).
+# LuxWave: give the logged-in desktop user access to lighting controllers (no root needed at runtime).
 # Install: sudo cp 60-luxwave.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger
 # Devices handled through OpenRGB also need OpenRGB's own rules (installed with the openrgb package).
 

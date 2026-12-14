@@ -24,6 +24,9 @@ def _packet(n, body=b""):
 
 class StrimerWireless(Device):
     driver = "strimer"
+    usb_id = (VID, PID)
+    name = "Strimer cables"
+    vendor = "Lian Li Strimer Wireless"
     icon = "network-wireless-symbolic"
     status = "verified"
     effects = ["static", "off"]
@@ -35,18 +38,6 @@ class StrimerWireless(Device):
         Setting("rx_id", "Strimer binding ID", "text", "",
                 help="12 hex digits: L-Connect's \"Binding Controller ID\"."),
     ]
-
-    @classmethod
-    def match(cls, usb, board):
-        return usb.vid == VID and usb.pid == PID
-
-    @property
-    def name(self):
-        return "Strimer cables"
-
-    @property
-    def vendor(self):
-        return "Lian Li Strimer Wireless"
 
     def describe(self):
         return "Wireless RGB power cables" + ("" if self.ready() else " — needs pairing IDs")

@@ -33,12 +33,10 @@ class Clip:
         self.proc = None
         self.frame = None
         self.lock = threading.Lock()
-        self.dead = False
         try:
             w, h = _probe(path)
         except Exception:
-            self.dead = True
-            return
+            return                          # unreadable file: draws nothing
         k = min(1.0, MAX_SIDE / max(w, h))
         self.w, self.h = max(1, round(w * k)), max(1, round(h * k))
         self.proc = subprocess.Popen(
@@ -57,7 +55,6 @@ class Clip:
                 break
             with self.lock:
                 self.frame = buf
-        self.dead = True
 
     def surface(self):
         import cairo
