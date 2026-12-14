@@ -5,7 +5,8 @@ LCD, and how it **reads RPM**, so LuxWave can offer fan/pump curves on Linux.
 The lighting captures from the first session are done (`captures/filtered/`, `captures/NOTES.md`).
 
 Three ways to do it:
-1. **Easiest: one long capture + a screen recording** (next section).
+1. **Easiest: one long capture, with Claude on Windows timestamping each action** when you say "go"
+   (next section). A screen recording is optional.
 2. One short capture per action, by hand (the table further down).
 3. Let Claude Code on Windows run the captures while you click (paste the prompt at the bottom).
 
@@ -16,22 +17,20 @@ Three ways to do it:
 
 ---
 
-## Easiest: one long capture + a screen recording
+## Easiest: one long capture, timestamped by Claude
 
-Instead of 12 separate captures, record everything in one go and let the video show what you clicked.
+Record everything in one go. Each time you say **"go"**, Claude on Windows writes down the exact time and
+what you're about to do (`tools/mark.sh`), so every action can be matched to its USB packets.
 
-1. **Show seconds on the clock:** Settings → Personalization → Taskbar → Taskbar behaviors →
-   *Show seconds in system tray clock*. Keep the taskbar visible in the recording — that's how the video
-   gets lined up with the USB capture.
-2. **Start the USB capture** for 10 minutes: from WSL `tools/wsl_capture.sh fan-session 600`
-   (or Wireshark on the Lian Li USBPcap interface).
-3. **Start a screen recording:** Win + Alt + R (Xbox Game Bar), or OBS with *Window Capture* on L-Connect
-   only (better: nothing private ends up in the video).
-4. Work through the actions in the table below, **in order**, at your own pace — but **wait ~5 seconds
-   between changes**. Those gaps are what separate one action's bytes from the next.
-5. Stop the recording, then the capture (or let it time out).
-6. Commit the **filtered** capture + NOTES.md as usual. **Don't commit the video** — upload it straight to
-   Claude in the Linux chat (it's large and may show personal things).
+1. Claude starts the USB capture for 10 minutes: `tools/wsl_capture.sh fan-session 600`.
+2. For each row of the table below: Claude tells you what to click, you say **"go"**, Claude runs
+   `tools/mark.sh "<action>"`, then you click. **Wait ~5 seconds before the next one.**
+3. When the list is done, Claude stops the capture and commits the filtered capture,
+   `captures/fan-session-marks.txt` and NOTES.md.
+
+**Optional screen recording:** use OBS → *Window Capture* on L-Connect only, 720p, 15 fps
+(roughly 20–40 MB for 10 minutes). Avoid Xbox Game Bar's default — a few hundred MB. Don't commit the
+video; upload it to Claude in the Linux chat.
 
 ## Before you start (2 min)
 1. Boot Windows. Open **L-Connect 3** and note how the fan speed is set now (screenshot the fan page:
@@ -78,10 +77,11 @@ Claude "fan captures are in".
 ```
 Pull leventeberry/luxwave (or the existing clone). Read docs/WINDOWS-TODO.md and captures/NOTES.md.
 Your job is ONLY to record USB traffic with tools/wsl_capture.sh while I click in L-Connect 3.
-Ask me which way I want: (a) ONE long capture (`tools/wsl_capture.sh fan-session 600`) while I screen-record
-and work through the table in docs/WINDOWS-TODO.md with ~5 s gaps, or (b) one capture per table row, where
-before each one you tell me exactly what to click, start the capture, and wait for me to say "done". Never send anything to a device, never install anything or run
+Default: ONE long capture (`tools/wsl_capture.sh fan-session 600`, run in the background). For each row of
+the table in docs/WINDOWS-TODO.md, tell me exactly what to click and wait; when I say "go", immediately run
+`tools/mark.sh "<row id>: <action>"`, then wait ~5 s before giving me the next row. (If I ask for it instead:
+one capture per row, waiting for me to say "done" after each.) Never send anything to a device, never install anything or run
 as admin without asking, never accept firmware updates. Re-check the device addresses for the hub
 (0cf2:a102) and AIO (0416:7395) first. After the last capture, write a short summary per capture into
-captures/NOTES.md (which device sent/received what), commit captures/filtered/ and NOTES.md, and push.
+captures/NOTES.md (which device sent/received what), commit captures/filtered/, captures/fan-session-marks.txt and NOTES.md, and push.
 ```
