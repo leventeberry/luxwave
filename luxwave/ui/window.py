@@ -18,7 +18,7 @@ from ..detect import scan, start_bridge  # noqa: E402
 from ..drivers.base import EFFECTS, hex_to_rgb  # noqa: E402
 from ..state import Store  # noqa: E402
 from .. import engine  # noqa: E402
-from . import preview  # noqa: E402
+from . import preview, widgets  # noqa: E402
 from .util import copy_into, hex_rgba, paint, pick_file, rgba_hex  # noqa: E402
 
 HERE = os.path.dirname(__file__)
@@ -46,53 +46,85 @@ class Preview(Gtk.DrawingArea):
         preview.draw(cr, w, h, time.monotonic(), effect, colors, speed, bri, self.radius)
 
 
+class _PageSlot:
+    """Where a page goes. Older page builders hand over an Adw.ToolbarView; only its content is shown."""
+
+    def __init__(self, win):
+        self.win, self.child = win, None
+
+    def set_child(self, widget):
+        if isinstance(widget, Adw.ToolbarView):
+            inner = widget.get_content()
+            widget.set_content(None)
+            widget = inner
+        self.child = widget
+        self.win._present(widget)
+
+    def get_child(self):
+        return self.child
+
+    def set_title(self, title):
+        self.win._set_crumb(title)
+
+
+NAV = [("console", "Console", "◉"), (ALL, "Lighting", "◐"), (COOLING, "Fans & pump", "❖"),
+       ("screen", "AIO screen", "▣")]
+
+
 class Window(Adw.ApplicationWindow):
     def __init__(self, app):
-        super().__init__(application=app, title=APP_NAME, default_width=1080, default_height=760)
+        super().__init__(application=app, title=APP_NAME, default_width=1440, default_height=900)
         self.store = Store()
         engine.ensure_running()          # the engine owns the hardware; this window only edits settings
         self._errors_seen = {}
         GLib.timeout_add(1500, self._poll_engine)
         self.devices, self.unsupported, self.board = [], [], {}
         self.native, self.bridged, self.bridge, self.bridge_state = [], [], None, "loading"
-        self.current = ALL
-        self._apply_timer = 0
+        self.lights, self.shown_unsupported = [], []
+        self.current = "console"
         self._building = False
+        self._page_n = 0
         self.css = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), self.css,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
+        self.content_page = _PageSlot(self)
+        self._actions()
 
-        self.toasts = Adw.ToastOverlay()
-        self.split = Adw.NavigationSplitView(min_sidebar_width=270, max_sidebar_width=320)
-        self.toasts.set_child(self.split)
+        # backdrop (dot grid + drifting glow) under everything
+        self.backdrop = widgets.Backdrop(self._accent_rgb())
+        overlay = Gtk.Overlay()
+        overlay.set_child(self.backdrop)
+        body = Gtk.Box(css_classes=["backdrop-host"])
+        overlay.add_overlay(body)
+        self.toasts = Adw.ToastOverlay(child=overlay)
         self.set_content(self.toasts)
 
-        self._build_sidebar()
-        self.content_page = Adw.NavigationPage(title="Lighting")
-        self.split.set_content(self.content_page)
+        self.rail = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["rail"], hexpand=False)
+        self.rail.set_size_request(250, -1)
+        body.append(self.rail)
+        main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+        body.append(main)
+        main.append(self._build_topbar())
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=220,
+                               hexpand=True, vexpand=True)
+        main.append(self.stack)
 
         self.rescan()
         threading.Thread(target=self._load_bridge, daemon=True).start()
         self.connect("close-request", self._on_close)
-        if shutil.which("pgrep") and subprocess.run(["pgrep", "-x", "openrgb"],
-                                                    capture_output=True).returncode == 0:
+        if self._other_openrgb():
             self.toast("OpenRGB is running — close it so both apps don't fight over the lights.")
 
-    # ---------- sidebar ----------
-    def _build_sidebar(self):
-        tv = Adw.ToolbarView()
-        hb = Adw.HeaderBar()
-        title = Gtk.Label(label=APP_NAME, css_classes=["title"])
-        hb.set_title_widget(title)
-        menu = Gio.Menu()
-        menu.append("Rescan hardware", "win.rescan")
-        menu.append("Start LuxWave at login", "win.autostart")
-        menu.append("Get help", "win.help")
-        menu.append("Support LuxWave ♥", "win.donate")
-        menu.append("About", "win.about")
-        hb.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu))
-        tv.add_top_bar(hb)
+    @staticmethod
+    def _other_openrgb():
+        """An OpenRGB the user started (not LuxWave's own private server)?"""
+        if not shutil.which("pgrep"):
+            return False
+        out = subprocess.run(["pgrep", "-a", "-x", "openrgb"], capture_output=True, text=True).stdout
+        return any("luxwave" not in line for line in out.splitlines() if line.strip())
 
+    # ---------- frame: actions, rail, top bar ----------
+    def _actions(self):
         for name, cb in (("rescan", lambda *_: (engine.send_command(rescan=True), self.rescan())),
                          ("about", lambda *_: self.about()), ("help", lambda *_: self.help()),
                          ("donate", lambda *_: self.donate())):
@@ -103,30 +135,126 @@ class Window(Adw.ApplicationWindow):
         auto.connect("change-state", self.toggle_autostart)
         self.add_action(auto)
 
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        self.list = Gtk.ListBox(css_classes=["navigation-sidebar"], vexpand=True)
-        self.list.connect("row-selected", self._row_selected)
-        sc = Gtk.ScrolledWindow(child=self.list, vexpand=True)
-        box.append(sc)
+    def _build_topbar(self):
+        bar = Gtk.Box(spacing=10, css_classes=["topbar"])
+        self.crumb = Gtk.Label(css_classes=["crumb"], use_markup=True, xalign=0)
+        bar.append(self.crumb)
+        self.chips = Gtk.Box(spacing=8, margin_start=14)
+        bar.append(self.chips)
+        bar.append(Gtk.Box(hexpand=True))
+        self.page_actions = Gtk.Box(spacing=8)
+        bar.append(self.page_actions)
+        menu = Gio.Menu()
+        menu.append("Rescan hardware", "win.rescan")
+        menu.append("Start LuxWave at login", "win.autostart")
+        menu.append("Get help", "win.help")
+        menu.append("Support LuxWave ♥", "win.donate")
+        menu.append("About", "win.about")
+        bar.append(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu, css_classes=["flat"],
+                                  valign=Gtk.Align.CENTER, tooltip_text="Menu"))
+        bar.append(Gtk.WindowControls(side=Gtk.PackType.END, valign=Gtk.Align.CENTER))
+        handle = Gtk.WindowHandle(child=bar)
+        return handle
 
+    def _set_crumb(self, title):
+        from gi.repository import GLib as _G
+        here = _G.markup_escape_text(title or "")
+        self.crumb.set_markup(f"Console  /  <span foreground='#e9ecf3'>{here}</span>" if self.current != "console"
+                              else "<span foreground='#e9ecf3'>Console</span>")
 
-        tv.set_content(box)
-        self.split.set_sidebar(Adw.NavigationPage(title=APP_NAME, child=tv))
+    def _set_actions(self, *buttons):
+        while (c := self.page_actions.get_first_child()) is not None:
+            self.page_actions.remove(c)
+        for b in buttons:
+            self.page_actions.append(b)
 
-    def _row(self, key, title, subtitle, icon, badge=None, getter=None):
-        row = Adw.ActionRow(title=title, subtitle=subtitle, activatable=True, use_markup=False)  # "&" etc. stay text
-        row.key = key
+    def _button(self, label, cb, primary=False, tooltip=None):
+        b = Gtk.Button(label=label, css_classes=["lux"] + (["primary"] if primary else []), valign=Gtk.Align.CENTER)
+        if tooltip:
+            b.set_tooltip_text(tooltip)
+        b.connect("clicked", lambda *_: cb())
+        return b
+
+    def _refresh_chips(self):
+        """Top bar: system status and live readings."""
+        while (c := self.chips.get_first_child()) is not None:
+            self.chips.remove(c)
+        status = engine.read_status()
+        errs = status.get("errors", {})
+        self.chips.append(widgets.chip("all systems normal" if not errs else f"{len(errs)} warning"
+                                       + ("s" if len(errs) > 1 else ""), "ok" if not errs else "warn"))
+        v = dict(self._screen_stats().values)
+        hw = status.get("sensors", {})
+        items = [("CPU", v.get("cpu_temp"), "°"), ("GPU", v.get("gpu_temp"), "°"), ("LIQUID", hw.get("liquid.temp"), "°"),
+                 ("PUMP", hw.get("pump.rpm"), " rpm"), ("FANS", hw.get("fan1.rpm"), " rpm")]
+        for name, val, unit in items:
+            if isinstance(val, (int, float)) and val:
+                num = f"{val:.1f}" if name == "LIQUID" else f"{val:,.0f}"
+                self.chips.append(widgets.chip(f"{name} <b>{num}</b>{unit}"))
+
+    # rail: where everything lives
+    def _nav_button(self, key, title, glyph=None, sub=None, getter=None, tag=None):
+        inner = Gtk.Box(spacing=11)
         if getter:
-            dot = Preview(getter, 28, radius=14)
-            dot.set_size_request(28, 28)
+            dot = Preview(getter, 12, radius=6)
+            dot.set_size_request(12, 12)
             dot.set_hexpand(False)
             dot.set_valign(Gtk.Align.CENTER)
-            row.add_prefix(dot)
+            inner.append(dot)
         else:
-            row.add_prefix(Gtk.Image(icon_name=icon))
-        if badge:
-            row.add_suffix(Gtk.Label(label=badge[0], css_classes=["badge"] + badge[1:], valign=Gtk.Align.CENTER))
-        return row
+            inner.append(Gtk.Label(label=glyph or "•", css_classes=["dim"], width_chars=2))
+        txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+        txt.append(Gtk.Label(label=title, xalign=0, ellipsize=3, max_width_chars=20))
+        if sub:
+            txt.append(Gtk.Label(label=sub, xalign=0, ellipsize=3, max_width_chars=20, css_classes=["sub"]))
+        inner.append(txt)
+        if tag:
+            inner.append(Gtk.Label(label=tag[0], css_classes=["tag"] + tag[1:], valign=Gtk.Align.CENTER))
+        b = Gtk.Button(child=inner, css_classes=["nav-item"] + (["on"] if key == self.current else []))
+        b.key = key
+        b.connect("clicked", lambda *_: self._select(key))
+        return b
+
+    def _build_rail(self):
+        while (c := self.rail.get_first_child()) is not None:
+            self.rail.remove(c)
+        logo = Gtk.Box(spacing=10, css_classes=["logo"])
+        logo.append(Gtk.Box(css_classes=["logo-mark"], valign=Gtk.Align.CENTER))
+        logo.append(Gtk.Label(label=APP_NAME))
+        self.rail.append(logo)
+        self._nav_buttons = []
+        has_screen = any(not d.lighting for d in self.devices)
+        has_cooling = any(d.cooling for d in self.devices)
+        for key, title, glyph in NAV:
+            if (key == COOLING and not has_cooling) or (key == "screen" and not has_screen):
+                continue
+            b = self._nav_button(key, title, glyph)
+            self._nav_buttons.append(b)
+            self.rail.append(b)
+        scroll_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.rail.append(Gtk.ScrolledWindow(child=scroll_box, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                            propagate_natural_width=False))
+        scroll_box.append(Gtk.Label(label=f"DEVICES · {len(self.lights)}", xalign=0, css_classes=["rail-section"]))
+        for d in self.lights:
+            if self.store.is_custom(d.id):
+                tag = ["own look", "custom"]
+            else:
+                tag = None if d.status == "verified" else ["beta", "experimental"]
+            b = self._nav_button(d.id, self._label(d), getter=self._getter(d), tag=tag)
+            self._nav_buttons.append(b)
+            scroll_box.append(b)
+        if self.bridge_state == "loading":
+            spin = Gtk.Box(spacing=10, margin_start=12, margin_top=8)
+            spin.append(Gtk.Spinner(spinning=True))
+            spin.append(Gtk.Label(label="Finding keyboards, mice, RAM…", css_classes=["dim"]))
+            scroll_box.append(spin)
+        if self.shown_unsupported:
+            scroll_box.append(Gtk.Label(label="NOT SUPPORTED YET", xalign=0, css_classes=["rail-section"]))
+            for i, u in enumerate(self.shown_unsupported):
+                name = u.openrgb_name or f"{u.usb.manufacturer} {u.usb.product}".strip() or u.usb.ids
+                b = self._nav_button(f"unsupported:{i}", name, "?", sub=u.usb.ids)
+                self._nav_buttons.append(b)
+                scroll_box.append(b)
 
     def _load_bridge(self):
         try:
@@ -160,7 +288,7 @@ class Window(Adw.ApplicationWindow):
         claimed = {d.vidpid for d in self.bridged if d.vidpid}
         self.devices = self.native + self.bridged
         self.lights = [d for d in self.devices if d.lighting]
-        unsupported = [u for u in self.unsupported if u.usb.ids not in claimed]
+        self.shown_unsupported = [u for u in self.unsupported if u.usb.ids not in claimed]
         seen = {}
         for d in self.devices:
             self.store.load_options(d)
@@ -171,76 +299,154 @@ class Window(Adw.ApplicationWindow):
             if seen[d.name] > 1:
                 idx[d.name] = idx.get(d.name, 0) + 1
                 d.default_label = f"{d.name} {idx[d.name]}"
-        self.list.remove_all()
-        if any(d.cooling for d in self.devices):
-            custom = sum(1 for chans in self.store.data.get("cooling", {}).values()
-                         for c in chans.values() if c.get("mode", "motherboard") != "motherboard")
-            self._cooling_row = self._row(COOLING, "Fans & pump", f"{custom} controlled by LuxWave" if custom
-                                          else "Motherboard control", "weather-windy-symbolic")
-        self.list.append(self._row(ALL, "All devices", f"{len(self.lights)} lights connected",
-                                   "view-grid-symbolic", getter=self._getter(None)))
-        if getattr(self, "_cooling_row", None) is not None and any(d.cooling for d in self.devices):
-            self.list.append(self._cooling_row)
-        for d in self.devices:
-            if not d.lighting:
-                sc = self.store.screen(d.id)
-                m = sc.get("mode") or ("media" if sc.get("source") else "logo")
-                sub = {"theme": f"Live theme · {sc.get('theme') or 'aurora'}",
-                       "media": os.path.basename(sc.get("source") or "") or "Picture / video",
-                       "logo": "Default logo"}[m]
-                self.list.append(self._row(d.id, self._label(d), sub, d.icon, ["screen", "custom"]))
-                continue
-            if self.store.is_custom(d.id):
-                badge = ["custom", "custom"]
-            else:
-                badge = ["verified", "verified"] if d.status == "verified" else ["experimental"]
-            self.list.append(self._row(d.id, self._label(d), d.vendor, d.icon,
-                                       badge, getter=self._getter(d)))
-        if self.bridge_state == "loading":
-            spin = Gtk.Box(spacing=10, margin_start=14, margin_top=8, margin_bottom=8)
-            spin.append(Gtk.Spinner(spinning=True))
-            spin.append(Gtk.Label(label="Looking for keyboards, mice, RAM…", css_classes=["dim-label"]))
-            self.list.append(Gtk.ListBoxRow(child=spin, selectable=False, activatable=False))
-        self.shown_unsupported = unsupported
-        if unsupported:
-            hdr = Gtk.Label(label="NOT SUPPORTED YET", xalign=0, css_classes=["section-title"],
-                            margin_start=12)
-            r = Gtk.ListBoxRow(child=hdr, selectable=False, activatable=False)
-            self.list.append(r)
-            for i, u in enumerate(unsupported):
-                name = u.openrgb_name or f"{u.usb.manufacturer} {u.usb.product}".strip() or u.usb.ids
-                self.list.append(self._row(f"unsupported:{i}", name, u.usb.ids, "dialog-question-symbolic"))
+        self._build_rail()
+        self._refresh_chips()
         self._select(self.current)
 
+    # ---------- navigation ----------
     def _select(self, key):
-        row = self.list.get_first_child()
-        first = None
-        while row:
-            k = getattr(row, "key", None)
-            if k and first is None:
-                first = row
-            if k == key:
-                self.list.select_row(row)
-                return
-            row = row.get_next_sibling()
-        if first:
-            self.list.select_row(first)
-
-    def _row_selected(self, _lb, row):
-        if row is None or not hasattr(row, "key"):
-            return
-        self.current = row.key
-        if row.key.startswith("unsupported:"):
-            self._show_unsupported(self.shown_unsupported[int(row.key.split(":")[1])])
-        elif row.key == COOLING:
+        """Open a page: console, lighting (ALL), cooling, screen, a device id, or unsupported:<i>."""
+        if key == "screen":
+            screens = [d for d in self.devices if not d.lighting]
+            key = screens[0].id if screens else "console"
+        if key not in ("console", ALL, COOLING) and not key.startswith("unsupported:") and self._device(key) is None:
+            key = "console"
+        self.current = key
+        for b in getattr(self, "_nav_buttons", []):
+            on = b.key == key or (b.key == "screen" and self._device(key) is not None and not self._device(key).lighting)
+            (b.add_css_class if on else b.remove_css_class)("on")
+        self._set_actions()
+        if key == "console":
+            self._show_console()
+        elif key.startswith("unsupported:"):
+            self._show_unsupported(self.shown_unsupported[int(key.split(":")[1])])
+        elif key == COOLING:
             self._show_cooling()
         else:
-            dev = None if row.key == ALL else self._device(row.key)
+            dev = None if key == ALL else self._device(key)
             if dev is not None and not dev.lighting:
                 self._show_screen(dev)
             else:
                 self._show_lighting(dev)
-        self.split.set_show_content(True)
+
+    def _present(self, widget):
+        """Show a page with a short slide-up entrance."""
+        self._page_n += 1
+        self.content_page.child = widget
+        name = f"p{self._page_n}"
+        widget.add_css_class("page")
+        self.stack.add_named(widget, name)
+        old = self.stack.get_visible_child()
+        self.stack.set_visible_child_name(name)
+        if old is not None and old is not widget:
+            GLib.timeout_add(400, lambda: (old.get_parent() is self.stack and self.stack.remove(old), False)[1])
+
+    def _page(self, *children, scroll=True):
+        """A page body with the standard margins."""
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=26, margin_bottom=30,
+                      margin_start=40, margin_end=40)
+        for c in children:
+            box.append(c)
+        return Gtk.ScrolledWindow(child=box, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER) if scroll else box
+
+    # ---------- console ----------
+    def _console_nodes(self):
+        sensors = engine.read_status().get("sensors", {})
+        nodes = []
+        for d in self.devices:
+            if not d.lighting:
+                sc = self.store.screen(d.id)
+                nodes.append({"id": d.id, "title": self._label(d), "colors": None,
+                              "sub": f"theme · {sc.get('theme')}" if sc.get("mode") == "theme" else sc.get("mode", "logo")})
+                continue
+            st = self.store.state_for(d.id)
+            eff = d.pick_effect(st.effect)
+            rainbow = not EFFECTS.get(eff, ("", True))[1] or eff in d.preset_colors
+            extra = ""
+            if d.cooling:
+                rpm = [sensors.get(s) for _l, _k, s in d.cooling.values() if sensors.get(s)]
+                extra = f" · {rpm[0]:,} rpm" if rpm else ""
+            nodes.append({"id": d.id, "title": self._label(d), "sub": f"{EFFECTS[eff][0].lower()}{extra}",
+                          "colors": None if rainbow else [tuple(c / 255 for c in rgb) for rgb in st.rgb()]})
+        return nodes
+
+    def _show_console(self):
+        st = self.store.state_for(None)
+        self._update_accent(st)
+        custom = [d for d in self.lights if self.store.is_custom(d.id)]
+        eff = EFFECTS.get(st.effect, (st.effect,))[0]
+        acc = "#%02x%02x%02x" % tuple(round(c * 255) for c in self._accent_rgb())
+        head = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        tag = widgets.chip(f"{len(self.lights)} lights / {1 + len(custom)} look{'s' if custom else ''}", "accent")
+        tag.set_halign(Gtk.Align.START)
+        head.append(tag)
+        title = Gtk.Label(xalign=0, css_classes=["headline"], use_markup=True, margin_top=6)
+        title.set_markup("Every light, <span font_family='serif' style='italic' weight='normal' "
+                         f"foreground='{acc}'>in sync.</span>" if not custom else
+                         f"Your setup, <span font_family='serif' style='italic' weight='normal' foreground='{acc}'>"
+                         "your way.</span>")
+        head.append(title)
+        what = f"{eff} across {len(self.lights) - len(custom)} lights"
+        if custom:
+            what += f" · {len(custom)} with their own look"
+        head.append(Gtk.Label(label=what + ". Click a device to open it.", xalign=0, css_classes=["lede"]))
+        self.graph = widgets.NodeGraph(self._select, self._accent_rgb())
+        self.graph.nodes = self._console_nodes()
+        board = self.board.get("name") or "Your PC"
+        self.graph.core = {"title": board.split("(")[-1].rstrip(")") if "(" in board else board, "sub": ""}
+        self._console_core()
+        self._set_actions(self._button("Identify all", lambda: self.identify(self.lights)),
+                          self._button("✦ Sync all", self._sync_all, primary=True,
+                                       tooltip="Give every device the All devices look again"))
+        page = self._page(head, self.graph, self._look_dock(), scroll=False)
+        self._present(page)
+        self._set_crumb("Console")
+
+    def _console_core(self):
+        """The PC card: what's connected and live temperatures."""
+        hw = engine.read_status().get("sensors", {})
+        ports = sum(1 for k, v in hw.items() if k.startswith("fan") and v)
+        v = self._screen_stats().values
+        bits = [f"{len(self.lights)} lights"] + ([f"{ports} fan ports"] if ports else []) + \
+               (["pump"] if "pump.rpm" in hw else [])
+        temps = [f"CPU {v['cpu_temp']:.0f}°" if v.get("cpu_temp") else "",
+                 f"LIQUID {hw['liquid.temp']:.1f}°" if hw.get("liquid.temp") else ""]
+        self.graph.core["sub"] = " · ".join(bits)
+        self.graph.core["live"] = "  ".join(t for t in temps if t)
+
+    def _sync_all(self):
+        st = self.store.state_for(None)
+        self._change(None, colors=list(st.colors))
+        self.toast("Every light follows the All devices look again.")
+
+    def _look_dock(self):
+        """Quick look controls for everything, at the bottom of the console."""
+        dock = Gtk.Box(spacing=14, css_classes=["glass", "dock"])
+        dock.append(Gtk.Label(label="LOOK", css_classes=["section-title"], margin_top=0, valign=Gtk.Align.CENTER))
+        st = self.store.state_for(None)
+        common = [e for e in EFFECTS if self.lights and all(e in d.effects for d in self.lights)] or ["static", "off"]
+        group = None
+        for e in common[:6]:
+            tile = Gtk.ToggleButton(css_classes=["effect-tile"], active=(e == st.effect))
+            if group:
+                tile.set_group(group)
+            group = group or tile
+            inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            pv = Preview(lambda e=e: (e, self.store.state_for(None).rgb(), self.store.state_for(None).speed, 100),
+                         44, radius=10)
+            pv.set_size_request(110, 44)
+            inner.append(pv)
+            inner.append(Gtk.Label(label=EFFECTS[e][0]))
+            tile.set_child(inner)
+            tile.connect("toggled", lambda b, e=e: b.get_active() and self._change(None, effect=e))
+            dock.append(tile)
+        dock.append(Gtk.Box(hexpand=True))
+        for h in PRESETS:
+            b = Gtk.Button(css_classes=["swatch"], tooltip_text=h, valign=Gtk.Align.CENTER)
+            paint(b, h)
+            b.connect("clicked", lambda *_, h=h: self._set_color(None, 0, h, rebuild=True))
+            dock.append(b)
+        return dock
 
     def _label(self, d):
         return self.store.label(d.id, getattr(d, "default_label", d.name))
@@ -838,14 +1044,22 @@ class Window(Adw.ApplicationWindow):
         self.rescan()
 
     def _update_accent(self, st):
-        c = st.colors[0] if st.colors and st.effect not in ("rainbow", "spectrum", "off") else "#a000ff"
+        c = st.colors[0] if st.colors and st.effect not in ("rainbow", "spectrum", "off") else "#9d4dff"
         self.css.load_from_string(f":root {{ --accent-bg-color: {c}; --accent-color: {c}; }}")
+        rgb = tuple(int(c[i:i + 2], 16) / 255 for i in (1, 3, 5))
+        self.backdrop.accent = rgb
+        if getattr(self, "graph", None) is not None:
+            self.graph.accent = rgb
 
     def _poll_engine(self):
         """Show hardware errors reported by the engine (once each)."""
         status = engine.read_status()
         if self.current == COOLING:
             self._update_cooling_labels(status.get("sensors", {}))
+        self._refresh_chips()
+        if self.current == "console" and getattr(self, "graph", None) is not None:
+            self.graph.nodes = self._console_nodes()
+            self._console_core()
         errors = status.get("errors", {})
         for dev_id, msg in errors.items():
             if self._errors_seen.get(dev_id) != msg:
@@ -970,6 +1184,7 @@ class App(Adw.Application):
     def do_activate(self):
         Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
         Gtk.Window.set_default_icon_name(APP_ID)
+        widgets.load_fonts()
         css = Gtk.CssProvider()
         css.load_from_path(os.path.join(HERE, "style.css"))
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css,

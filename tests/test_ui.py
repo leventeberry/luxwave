@@ -38,7 +38,7 @@ def window():
 
 def test_every_page_builds(window):
     W, win = window
-    keys = [W.ALL, W.COOLING] + [d.id for d in win.devices] + ["unsupported:0"]
+    keys = ["console", W.ALL, W.COOLING] + [d.id for d in win.devices] + ["unsupported:0"]
     for key in keys:
         win._select(key)
         assert win.current == key
