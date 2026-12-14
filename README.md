@@ -89,43 +89,32 @@ GTK 4.12+ and libadwaita 1.5+**. Every change is automatically tested on:
 
 ## Install
 
-**1. System packages**
+Download the package for your distro from the **[latest release](https://github.com/leventeberry/luxwave/releases/latest)**:
 
-<details open><summary><b>Arch / Omarchy</b></summary>
+| Distro | Package | Install |
+|---|---|---|
+| Arch, Omarchy, EndeavourOS, CachyOS, Manjaro | `luxwave-*.pkg.tar.zst` | `sudo pacman -U ./luxwave-*.pkg.tar.zst` |
+| Ubuntu 24.04+, Pop!\_OS, Mint 22+ | `luxwave_*_ubuntu24.04_amd64.deb` | `sudo apt install ./luxwave_*.deb` |
+| Debian 13+ | `luxwave_*_debian13_amd64.deb` | `sudo apt install ./luxwave_*.deb` |
+| Fedora | `luxwave-*.rpm` | `sudo dnf install ./luxwave-*.rpm` |
+| anything else | PyPI | `pipx install --system-site-packages luxwave-rgb` (needs GTK 4, libadwaita, PyGObject from your distro, plus the udev rules below) |
 
-```bash
-sudo pacman -S git python-gobject gtk4 libadwaita python-cairo python-hidapi python-pyusb ffmpeg openrgb
-```
-</details>
+Packages install the launcher entry, the `luxwave` command and the udev rules (so no root is needed to run it).
+For keyboards, mice and RAM also install **OpenRGB** from your distro. Fedora: the AIO screen needs the full
+`ffmpeg` from RPM Fusion (`sudo dnf swap ffmpeg-free ffmpeg --allowerasing`).
 
-<details><summary><b>Ubuntu 24.04+ / Debian 13+</b></summary>
-
-```bash
-sudo apt install git python3-venv python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-adw-1 libusb-1.0-0 ffmpeg
-```
-OpenRGB (optional, for keyboards/mice/RAM): download the `.deb` from [openrgb.org](https://openrgb.org/releases.html).
-</details>
-
-<details><summary><b>Fedora</b></summary>
+<details><summary><b>From source</b> (for development)</summary>
 
 ```bash
-sudo dnf install git python3-gobject python3-cairo gtk4 libadwaita libusb1 openrgb
-# AIO screen: enable RPM Fusion, then
-sudo dnf swap ffmpeg-free ffmpeg --allowerasing
-```
-</details>
-
-**2. LuxWave**
-
-```bash
+# Arch: sudo pacman -S git python-gobject gtk4 libadwaita python-cairo python-hidapi python-pyusb ffmpeg openrgb
+# Ubuntu/Debian: sudo apt install git python3-venv python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-adw-1 libusb-1.0-0 ffmpeg
 git clone https://github.com/leventeberry/luxwave && cd luxwave
 python3 -m venv --system-site-packages .venv
 .venv/bin/pip install -r requirements.txt
 sudo cp 60-luxwave.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger
 tools/install-desktop.sh          # adds LuxWave to your app launcher
 ```
-
-Then open **LuxWave** from your app launcher (or run `.venv/bin/python -m luxwave`).
+</details>
 
 ## Using LuxWave
 
