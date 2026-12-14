@@ -4,8 +4,10 @@ Goal: learn how L-Connect 3 sets **fan speed** on the SL-Infinity hub and **pump
 LCD, and how it **reads RPM**, so LuxWave can offer fan/pump curves on Linux.
 The lighting captures from the first session are done (`captures/filtered/`, `captures/NOTES.md`).
 
-Two ways to do it: by hand (below), or let Claude Code on Windows run the captures while you click
-(paste the prompt at the bottom).
+Three ways to do it:
+1. **Easiest: one long capture + a screen recording** (next section).
+2. One short capture per action, by hand (the table further down).
+3. Let Claude Code on Windows run the captures while you click (paste the prompt at the bottom).
 
 > **Privacy:** USB capture records everything on that USB controller, including keystrokes.
 > Don't type passwords while a capture runs. Only the filtered copies get committed.
@@ -13,6 +15,23 @@ Two ways to do it: by hand (below), or let Claude Code on Windows run the captur
 > **Never** run a firmware update, "save to device" or factory reset while capturing.
 
 ---
+
+## Easiest: one long capture + a screen recording
+
+Instead of 12 separate captures, record everything in one go and let the video show what you clicked.
+
+1. **Show seconds on the clock:** Settings → Personalization → Taskbar → Taskbar behaviors →
+   *Show seconds in system tray clock*. Keep the taskbar visible in the recording — that's how the video
+   gets lined up with the USB capture.
+2. **Start the USB capture** for 10 minutes: from WSL `tools/wsl_capture.sh fan-session 600`
+   (or Wireshark on the Lian Li USBPcap interface).
+3. **Start a screen recording:** Win + Alt + R (Xbox Game Bar), or OBS with *Window Capture* on L-Connect
+   only (better: nothing private ends up in the video).
+4. Work through the actions in the table below, **in order**, at your own pace — but **wait ~5 seconds
+   between changes**. Those gaps are what separate one action's bytes from the next.
+5. Stop the recording, then the capture (or let it time out).
+6. Commit the **filtered** capture + NOTES.md as usual. **Don't commit the video** — upload it straight to
+   Claude in the Linux chat (it's large and may show personal things).
 
 ## Before you start (2 min)
 1. Boot Windows. Open **L-Connect 3** and note how the fan speed is set now (screenshot the fan page:
@@ -58,9 +77,10 @@ Claude "fan captures are in".
 
 ```
 Pull leventeberry/luxwave (or the existing clone). Read docs/WINDOWS-TODO.md and captures/NOTES.md.
-Your job is ONLY to record USB traffic with tools/wsl_capture.sh while I click in L-Connect 3, one capture
-per row of the table in docs/WINDOWS-TODO.md. Before each one, tell me exactly what to click, start the
-capture, and wait for me to say "done". Never send anything to a device, never install anything or run
+Your job is ONLY to record USB traffic with tools/wsl_capture.sh while I click in L-Connect 3.
+Ask me which way I want: (a) ONE long capture (`tools/wsl_capture.sh fan-session 600`) while I screen-record
+and work through the table in docs/WINDOWS-TODO.md with ~5 s gaps, or (b) one capture per table row, where
+before each one you tell me exactly what to click, start the capture, and wait for me to say "done". Never send anything to a device, never install anything or run
 as admin without asking, never accept firmware updates. Re-check the device addresses for the hub
 (0cf2:a102) and AIO (0416:7395) first. After the last capture, write a short summary per capture into
 captures/NOTES.md (which device sent/received what), commit captures/filtered/ and NOTES.md, and push.
