@@ -1,0 +1,78 @@
+# Luxwave screen themes (format v1)
+
+A **screen theme** describes what an LCD screen shows: layout, colors, fonts, animation and which live
+values (temperatures, load, time …) go where. Luxwave draws it ~24 times a second with live data.
+
+Themes are **data only** — JSON plus images/fonts. No scripts, so a downloaded theme can't run code.
+
+## Package
+
+Either a folder or a `.lxtheme` file (a zip of that folder):
+
+```
+my-theme/
+  theme.json          required
+  preview.png         optional, shown in the theme gallery (any size, square looks best)
+  assets/…            optional images (PNG/JPG/SVG) and fonts (TTF/OTF) used by theme.json
+```
+
+Install: Luxwave → AIO screen → **Import theme…**, or copy the folder to `~/.config/luxwave/themes/`.
+
+## theme.json
+
+```json
+{
+  "format": 1,
+  "id": "my-theme",
+  "name": "My Theme",
+  "author": "you",
+  "version": "1.0",
+  "size": 480,
+  "background": { "color": "#09090d", "image": "assets/bg.png",
+                  "glow": { "color": "accent", "strength": 0.28, "speed": 0.25 } },
+  "elements": [ … drawn in order, later ones on top … ]
+}
+```
+
+`size` is the design size; themes are scaled to the real screen (most are 480×480).
+Coordinates are in that design space, origin top-left.
+
+### Colors
+- `"#rrggbb"` or `"#rrggbbaa"`
+- `"accent"` — follows the user's current lighting color
+- `"temperature"` — cyan → green → amber → red, driven by the element's `value` (°C)
+
+### Values (live data)
+| Key | Meaning |
+|---|---|
+| `cpu.temp`, `cpu.load` | CPU temperature °C, load % |
+| `gpu.temp`, `gpu.load`, `gpu.name` | GPU temperature °C, load %, short name |
+| `ram.used` | memory in use % |
+| `time`, `date` | use in text with a format, see below |
+
+Missing sensors give `null`; text shows `--` and gauges stay empty.
+
+### Text placeholders
+Any `text` may contain `{value}` placeholders with an optional Python-style number format:
+`"{cpu.temp:.0f}°"`, `"{gpu.load:.0f}% load"`, `"{time:%H:%M}"`, `"{date:%A · %d %B|upper}"`.
+`|upper` / `|lower` change case.
+
+### Elements
+
+Common fields: `type`, `x`, `y`, `opacity` (0–1, default 1), `visible_if` (a value key; element hidden when
+that value is missing — e.g. hide GPU gauge on machines without a GPU).
+
+| type | fields |
+|---|---|
+| `text` | `text`, `size`, `font` (family or `assets/…ttf`), `weight` (`normal`/`bold`), `color`, `align` (`left`/`center`/`right`) |
+| `gauge` | `value`, `min`, `max`, `radius`, `thickness`, `start` (deg, 0 = right, clockwise), `sweep` (deg), `track` (color), `color` (color, or `{"from": c1, "to": c2}` gradient), `glow` (true/false), `smoothing` (0–1) |
+| `bar` | `value`, `min`, `max`, `w`, `h`, `track`, `color`, `smoothing` |
+| `image` | `src` (`assets/…`), `w`, `h`, `fit` (`cover`/`contain`) |
+| `circle` | `radius`, `color`, `fill` (true) or `thickness` |
+
+### Animation
+Any element may have `"pulse": {"speed": 1.5, "amount": 0.15}` (opacity breathing). Values with `smoothing`
+glide toward new readings instead of jumping (0 = instant, 0.9 = very smooth; default 0.85).
+
+## Planned (not in v1 yet)
+Video/GIF backgrounds, more value keys (fan/pump RPM, network, disk), per-element rotation/scaling animations.

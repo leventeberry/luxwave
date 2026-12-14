@@ -11,6 +11,9 @@ lights stuck on one color.
 - **Effects run on the hardware** — smooth, and nothing has to keep running.
 - **Re-applies your lighting at login** (menu → Start Luxwave at login); a small background engine keeps animations running after you close the window.
 - **Unsupported device?** One click builds a privacy-safe support request.
+- **AIO screen themes**: live CPU/GPU temps, load, memory and clock. Design your own in the built-in
+  **theme editor** (drag & drop, live on the real screen) and share them as `.lxtheme` files —
+  see [docs/SCREEN-THEMES.md](docs/SCREEN-THEMES.md).
 
 > Status: early beta. Works on the developer's machine; your hardware reports make it better.
 
@@ -21,7 +24,7 @@ lights stuck on one color.
 | Lian Li Uni Hub SL-Infinity (`0cf2:a102`) | native | static + 12 hardware effects |
 | Lian Li Strimer Wireless (TX `0416:8040`) | native | static color (effects in progress) |
 | Lian Li Galahad II LCD AIO pump ring (`0416:7395`) | native | static, breathing, color cycle |
-| Lian Li Galahad II LCD AIO **screen** (480×480) | native | your own image, GIF or video (needs ffmpeg) |
+| Lian Li Galahad II LCD AIO **screen** (480×480) | native | live stat themes, your own image/GIF/video (needs ffmpeg) |
 | MSI Mystic Light "761" boards (`0db0:0076`), incl. onboard LEDs | native | hardware effects; tested on MS-7E49 |
 | Keyboards, mice, RAM, GPUs, … | via [OpenRGB](https://openrgb.org) | whatever OpenRGB supports |
 

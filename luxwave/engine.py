@@ -149,7 +149,10 @@ class Engine:
             if not d.lighting:
                 if d.id not in self.players:
                     self.players[d.id] = ScreenPlayer(d, self._screen_error)
-                self.players[d.id].load(store.screen(d.id))
+                cfg = store.screen(d.id)
+                if cfg.get("mode") in ("theme", "stats") and not cfg.get("accent"):
+                    cfg["accent"] = (store.data["global"].get("colors") or ["#a000ff"])[0]
+                self.players[d.id].load(cfg)
                 continue
             st = store.state_for(d.id)
             st.effect = d.pick_effect(st.effect)

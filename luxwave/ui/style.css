@@ -133,3 +133,20 @@ window, .background {
 .screen-frame > * {
   border-radius: 20px;
 }
+
+.theme-card {
+  padding: 10px;
+  border-radius: 18px;
+  background: #151720;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.theme-card.selected {
+  border: 1px solid var(--accent-bg-color);
+  box-shadow: 0 0 18px alpha(var(--accent-bg-color), 0.4);
+}
+
+.theme-pick {
+  padding: 0;
+  border-radius: 12px;
+}
