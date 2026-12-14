@@ -18,6 +18,12 @@
 </p>
 
 <p align="center">
+  A free <b>L-Connect alternative for Linux</b>: RGB lighting, fan &amp; pump curves and the <b>AIO LCD screen</b>
+  for the Lian Li <b>Uni Hub SL-Infinity</b>, <b>Strimer Wireless</b> and <b>Galahad II LCD</b> — plus MSI Mystic Light
+  and every device OpenRGB supports.
+</p>
+
+<p align="center">
   <img src="docs/images/app-console.jpg" alt="The LuxWave Console: your PC connected to every device" width="100%">
 </p>
 
