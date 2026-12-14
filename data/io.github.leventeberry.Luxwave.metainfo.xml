@@ -8,7 +8,7 @@
   <description>
     <p>One app for your PC's fans, motherboard, AIO cooler, cables, RAM, keyboard and mouse lighting, plus live
     themes for AIO cooler screens with a drag-and-drop theme editor.</p>
-    <p>Native drivers for Lian Li and MSI hardware, and everything OpenRGB supports through a built-in bridge.</p>
+    <p>Native drivers for hardware other Linux tools don't support yet, and everything OpenRGB supports through a built-in bridge.</p>
   </description>
   <launchable type="desktop-id">io.github.leventeberry.Luxwave.desktop</launchable>
   <url type="homepage">https://github.com/leventeberry/luxwave</url>

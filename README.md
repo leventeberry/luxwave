@@ -18,9 +18,9 @@
 </p>
 
 <p align="center">
-  A free <b>L-Connect alternative for Linux</b>: RGB lighting, fan &amp; pump curves and the <b>AIO LCD screen</b>
-  for the Lian Li <b>Uni Hub SL-Infinity</b>, <b>Strimer Wireless</b> and <b>Galahad II LCD</b> — plus MSI Mystic Light
-  and every device OpenRGB supports.
+  One app instead of each brand's Windows-only software: <b>RGB lighting</b>, <b>fan &amp; pump curves</b> and
+  <b>AIO LCD screens</b>. Native drivers for hardware other Linux tools don't support yet, plus every device
+  OpenRGB supports.
 </p>
 
 <p align="center">
@@ -54,7 +54,7 @@
 - **Everything OpenRGB supports** (1,200+ devices) through a built-in bridge.
 - **One look everywhere**, or give any device its own look — every effect shown as a live preview, plus a live
   animated drawing of each device in its current colors.
-- **Fan & pump control** with an L-Connect-style curve editor — safe by default.
+- **Fan & pump control** with a drag-to-shape curve editor — safe by default.
 - **AIO screen themes** with a full design studio.
 - **Effects run on the hardware** — smooth, with almost no CPU use.
 - **Starts with your PC** (Menu → Start LuxWave at login); a small background engine keeps everything running
@@ -77,7 +77,7 @@
 
 ## Fans & pump
 
-Control the fans on a Lian Li hub and the Galahad II pump from Linux:
+Control fan hubs and AIO pumps from Linux (which ones: see [Supported hardware](#supported-hardware)):
 
 - **Quiet, Balanced, Performance**, a **custom curve** you drag on a grid, or a fixed speed — following CPU, GPU or
   coolant temperature.

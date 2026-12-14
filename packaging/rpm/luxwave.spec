@@ -28,7 +28,7 @@ Recommends:     openrgb
 
 %description
 One app for fans, motherboard, AIO cooler, cables, RAM, keyboard and mouse lighting, plus live themes for
-AIO cooler screens. Native drivers for Lian Li and MSI hardware, and everything OpenRGB supports.
+AIO cooler screens. Native drivers for hardware other Linux tools don't support yet, and everything OpenRGB supports.
 The AIO screen needs the full ffmpeg from RPM Fusion (Fedora's ffmpeg-free has no H.264 encoder).
 
 %prep

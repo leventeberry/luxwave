@@ -5,7 +5,7 @@
 pkgname=luxwave
 pkgver=0.2.0
 pkgrel=1
-pkgdesc="RGB lighting and AIO screen control for Linux (Lian Li, MSI, and everything OpenRGB supports)"
+pkgdesc="RGB lighting, fan curves and AIO screen control for Linux (native drivers plus everything OpenRGB supports)"
 arch=('x86_64')
 url="https://github.com/leventeberry/luxwave"
 license=('GPL-3.0-or-later')

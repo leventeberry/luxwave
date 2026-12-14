@@ -21,8 +21,9 @@ Priority: optional
 Homepage: https://github.com/leventeberry/luxwave
 Description: RGB lighting and AIO screen control for Linux
  One app for fans, motherboard, AIO cooler, cables, RAM, keyboard and mouse
- lighting, plus live themes for AIO cooler screens. Native drivers for Lian Li
- and MSI hardware, and everything OpenRGB supports through a built-in bridge.
+ lighting, fan and pump curves, and live themes for AIO cooler screens. Native
+ drivers for hardware other Linux tools don't support yet, and everything
+ OpenRGB supports through a built-in bridge.
 CTL
 cat > "$STAGE/DEBIAN/postinst" <<'POST'
 #!/bin/sh
