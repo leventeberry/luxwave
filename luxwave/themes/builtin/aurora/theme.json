@@ -2,28 +2,156 @@
   "format": 1,
   "id": "aurora",
   "name": "Aurora",
-  "author": "Luxwave",
+  "author": "LuxWave",
   "version": "1.0",
   "size": 480,
-  "background": { "color": "#09090d", "glow": { "color": "accent", "strength": 0.28, "speed": 0.25 } },
+  "background": {
+    "color": "#09090d",
+    "glow": {
+      "color": "accent",
+      "strength": 0.28,
+      "speed": 0.25
+    }
+  },
   "elements": [
-    { "type": "text", "text": "{time:%H:%M}", "x": 240, "y": 86, "size": 72, "weight": "bold", "align": "center", "opacity": 0.95 },
-    { "type": "text", "text": "{date:%A · %d %B|upper}", "x": 240, "y": 122, "size": 15, "align": "center", "opacity": 0.55 },
-
-    { "type": "gauge", "value": "cpu.temp", "x": 130, "y": 268, "radius": 92, "thickness": 14, "min": 20, "max": 100,
-      "color": { "from": "accent", "to": "temperature" }, "glow": true, "visible_if": "gpu.temp" },
-    { "type": "text", "text": "CPU", "x": 130, "y": 234, "size": 14, "weight": "bold", "align": "center", "opacity": 0.6, "visible_if": "gpu.temp" },
-    { "type": "text", "text": "{cpu.temp:.0f}°", "value": "cpu.temp", "x": 130, "y": 282, "size": 44, "weight": "bold", "align": "center", "visible_if": "gpu.temp" },
-    { "type": "text", "text": "{cpu.load:.0f}% load", "x": 130, "y": 312, "size": 14, "align": "center", "opacity": 0.6, "visible_if": "gpu.temp" },
-
-    { "type": "gauge", "value": "gpu.temp", "x": 350, "y": 268, "radius": 92, "thickness": 14, "min": 20, "max": 100,
-      "color": { "from": "accent", "to": "temperature" }, "glow": true, "visible_if": "gpu.temp" },
-    { "type": "text", "text": "GPU", "x": 350, "y": 234, "size": 14, "weight": "bold", "align": "center", "opacity": 0.6, "visible_if": "gpu.temp" },
-    { "type": "text", "text": "{gpu.temp:.0f}°", "x": 350, "y": 282, "size": 44, "weight": "bold", "align": "center", "visible_if": "gpu.temp" },
-    { "type": "text", "text": "{gpu.load:.0f}% load", "x": 350, "y": 312, "size": 14, "align": "center", "opacity": 0.6, "visible_if": "gpu.temp" },
-
-    { "type": "text", "text": "MEMORY", "x": 70, "y": 398, "size": 13, "weight": "bold", "opacity": 0.55 },
-    { "type": "text", "text": "{ram.used:.0f}%", "x": 410, "y": 398, "size": 13, "weight": "bold", "align": "right", "opacity": 0.85 },
-    { "type": "bar", "value": "ram.used", "x": 70, "y": 412, "w": 340, "h": 10, "color": "accent", "smoothing": 0.92 }
+    {
+      "type": "text",
+      "text": "{time:%H:%M}",
+      "x": 240,
+      "y": 114,
+      "size": 72,
+      "weight": "bold",
+      "align": "center",
+      "opacity": 0.95
+    },
+    {
+      "type": "text",
+      "text": "{date:%A · %d %B|upper}",
+      "x": 240,
+      "y": 141,
+      "size": 15,
+      "align": "center",
+      "opacity": 0.55
+    },
+    {
+      "type": "gauge",
+      "value": "cpu.temp",
+      "x": 130,
+      "y": 268,
+      "radius": 94,
+      "thickness": 14,
+      "min": 20,
+      "max": 100,
+      "color": {
+        "from": "accent",
+        "to": "temperature"
+      },
+      "glow": true
+    },
+    {
+      "type": "text",
+      "text": "CPU",
+      "x": 130,
+      "y": 229,
+      "size": 17,
+      "weight": "bold",
+      "align": "center",
+      "opacity": 0.6
+    },
+    {
+      "type": "text",
+      "text": "{cpu.temp:.0f}°",
+      "value": "cpu.temp",
+      "x": 130,
+      "y": 282,
+      "size": 47,
+      "weight": "bold",
+      "align": "center"
+    },
+    {
+      "type": "text",
+      "text": "{cpu.load:.0f}% load",
+      "x": 130,
+      "y": 317,
+      "size": 25,
+      "align": "center",
+      "opacity": 0.6
+    },
+    {
+      "type": "gauge",
+      "value": "gpu.temp",
+      "x": 350,
+      "y": 268,
+      "radius": 94,
+      "thickness": 14,
+      "min": 20,
+      "max": 100,
+      "color": {
+        "from": "accent",
+        "to": "temperature"
+      },
+      "glow": true,
+      "visible_if": "gpu.temp"
+    },
+    {
+      "type": "text",
+      "text": "GPU",
+      "x": 350,
+      "y": 229,
+      "size": 17,
+      "weight": "bold",
+      "align": "center",
+      "opacity": 0.6,
+      "visible_if": "gpu.temp"
+    },
+    {
+      "type": "text",
+      "text": "{gpu.temp:.0f}°",
+      "x": 350,
+      "y": 282,
+      "size": 47,
+      "weight": "bold",
+      "align": "center",
+      "visible_if": "gpu.temp"
+    },
+    {
+      "type": "text",
+      "text": "{gpu.load:.0f}% load",
+      "x": 350,
+      "y": 317,
+      "size": 25,
+      "align": "center",
+      "opacity": 0.6,
+      "visible_if": "gpu.temp"
+    },
+    {
+      "type": "text",
+      "text": "MEMORY",
+      "x": 70,
+      "y": 398,
+      "size": 19,
+      "weight": "bold",
+      "opacity": 0.55
+    },
+    {
+      "type": "text",
+      "text": "{ram.used:.0f}%",
+      "x": 410,
+      "y": 398,
+      "size": 27,
+      "weight": "bold",
+      "align": "right",
+      "opacity": 0.85
+    },
+    {
+      "type": "bar",
+      "value": "ram.used",
+      "x": 70,
+      "y": 412,
+      "w": 340,
+      "h": 10,
+      "color": "accent",
+      "smoothing": 0.92
+    }
   ]
 }

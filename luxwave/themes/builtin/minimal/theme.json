@@ -2,7 +2,7 @@
   "format": 1,
   "id": "minimal",
   "name": "Minimal",
-  "author": "Luxwave",
+  "author": "LuxWave",
   "version": "1.0",
   "size": 480,
   "background": { "color": "#000000", "glow": { "color": "accent", "strength": 0.16, "speed": 0.15 } },

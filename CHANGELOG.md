@@ -8,6 +8,17 @@ When a version ships, "Unreleased" becomes that version and these notes become t
 
 ## [Unreleased]
 
+### Added
+- Theme editor: grid display, snap to grid, and smart guides that line elements up with the screen's
+  center and edges, with other elements, and with the mirror position of another element. Hold Alt to
+  place freely. Arrow keys nudge (Shift = 10 px), Delete removes, Ctrl+D duplicates.
+- Theme editor: "Preview on" any of 8 AIO screens (Lian Li, Corsair, NZXT, Thermaltake, MSI) — round screens
+  show what gets cut off, low-resolution screens look as sharp as they really are.
+
+### Changed
+- New default Aurora layout: bigger clock and numbers, everything centred; the CPU gauge no longer hides
+  on PCs without a graphics card.
+
 ### Changed
 - The All devices page no longer has an Identify button (it would just flash everything); each device's page still does.
 
