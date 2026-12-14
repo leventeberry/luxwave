@@ -67,10 +67,7 @@
       "sweep": 360,
       "min": 20,
       "max": 95,
-      "color": {
-        "from": "accent",
-        "to": "temperature"
-      },
+      "color": "heat",
       "track": "#141b26",
       "glow": true
     },
@@ -118,7 +115,7 @@
       "y": 202,
       "size": 38,
       "font": "assets/SpaceGrotesk.ttf",
-      "color": "temperature",
+      "color": "heat",
       "value": "cpu.temp",
       "weight": "bold"
     },
@@ -151,7 +148,7 @@
       "y": 462,
       "size": 40,
       "font": "assets/SpaceGrotesk.ttf",
-      "color": "temperature",
+      "color": "heat",
       "value": "gpu.temp",
       "weight": "bold",
       "visible_if": "gpu.temp"

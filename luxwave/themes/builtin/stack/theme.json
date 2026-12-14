@@ -70,7 +70,7 @@
       "y": 460,
       "size": 36,
       "font": "assets/SpaceGrotesk.ttf",
-      "color": "temperature",
+      "color": "heat",
       "value": "cpu.temp",
       "weight": "bold"
     },
@@ -92,7 +92,7 @@
       "y": 460,
       "size": 36,
       "font": "assets/SpaceGrotesk.ttf",
-      "color": "temperature",
+      "color": "heat",
       "value": "gpu.temp",
       "weight": "bold",
       "visible_if": "gpu.temp"

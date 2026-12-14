@@ -198,3 +198,10 @@ def test_heat_meter_blocks_follow_temperature():
     first = surf.get_data()[60 * 4: 60 * 4 + 3]       # block standing for 25°: cool (blue > red)
     last = surf.get_data()[420 * 4: 420 * 4 + 3]      # block standing for 100°: hot (red > blue)
     assert first[0] > first[2] and last[2] > last[0]
+
+
+def test_heat_mode_keeps_lighting_color_until_hot():
+    purple = (0.55, 0.0, 1.0)
+    assert themes.heat_mix(purple, 45) == purple and themes.heat_mix(purple, None) == purple
+    warm, hot = themes.heat_mix(purple, 75), themes.heat_mix(purple, 95)
+    assert warm[0] > purple[0] and hot == themes.RED

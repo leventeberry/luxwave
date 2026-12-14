@@ -84,7 +84,7 @@
       "corner": 3,
       "min": 20,
       "max": 100,
-      "color": "temperature",
+      "color": "heat",
       "track": "#141b26",
       "smoothing": 0.8
     },
@@ -133,7 +133,7 @@
       "corner": 3,
       "min": 20,
       "max": 100,
-      "color": "temperature",
+      "color": "heat",
       "track": "#141b26",
       "smoothing": 0.8
     },

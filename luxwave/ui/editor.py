@@ -23,7 +23,7 @@ VALUES = [("cpu.temp", "CPU temperature"), ("cpu.load", "CPU load"), ("gpu.temp"
 PLACEHOLDERS = [("Time", "{time:%H:%M}"), ("Date", "{date:%A %d %B}"), ("CPU temp", "{cpu.temp:.0f}°"),
                 ("CPU load", "{cpu.load:.0f}%"), ("GPU temp", "{gpu.temp:.0f}°"), ("GPU load", "{gpu.load:.0f}%"),
                 ("GPU name", "{gpu.name}"), ("Memory", "{ram.used:.0f}%")]
-COLOR_MODES = [("accent", "Lighting color"), ("temperature", "Heat (cool → hot)"),
+COLOR_MODES = [("accent", "Lighting color"), ("heat", "Lighting color → hot"), ("temperature", "Heat (cool → hot)"),
                ("gradient", "Lighting color → heat"), ("custom", "Custom color")]
 NEW = {
     "text": {"type": "text", "text": "Hello", "x": 240, "y": 240, "size": 32, "weight": "bold", "align": "center"},
@@ -462,7 +462,7 @@ class Editor(Adw.Window):
         modes = [m for m in COLOR_MODES if allow_gradient or m[0] != "gradient"]
         if isinstance(spec, dict):
             cur = "gradient"
-        elif spec in ("accent", "temperature"):
+        elif spec in ("accent", "heat", "temperature"):
             cur = spec
         else:
             cur = "custom"

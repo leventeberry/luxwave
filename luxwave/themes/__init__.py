@@ -152,6 +152,20 @@ def temp_color(t):
     return stops[-1][1]
 
 
+AMBER, RED = (1.0, 0.70, 0.28), (1.0, 0.24, 0.24)
+
+
+def heat_mix(base, t):
+    """base color below 60 °C, blending to amber by 80 °C and red by 95 °C."""
+    if not isinstance(t, (int, float)) or t <= 60:
+        return tuple(base)
+    if t <= 80:
+        k = (t - 60) / 20
+        return tuple(b + (a - b) * k for a, b in zip(AMBER, base))
+    k = min(1.0, (t - 80) / 15)
+    return tuple(a + (r - a) * k for a, r in zip(AMBER, RED))
+
+
 _PLACEHOLDER = re.compile(r"\{([a-z_.]+)(?::([^}|]*))?(?:\|(upper|lower))?\}")
 _fonts_loaded = {}
 
@@ -203,6 +217,9 @@ class Renderer:
             return _hex(own) if isinstance(own, str) and own.startswith("#") else (*self.accent, 1.0)
         if spec == "temperature":
             return (*temp_color(value), 1.0)
+        if spec == "heat":                                  # lighting color, warming to amber/red when hot
+            base = self._color("accent")
+            return (*heat_mix(base[:3], value), 1.0)
         return _hex(spec)
 
     def _format(self, text, values):
@@ -446,8 +463,9 @@ class Renderer:
                 level = lo + (hi - lo) * (k + 1) / n    # the value this block stands for
                 if k < round(frac * n):
                     spec = el.get("color", "accent")
-                    if spec == "temperature":                 # heat meter: each block shows its own temperature
-                        spec = "#%02x%02x%02x" % tuple(round(c * 255) for c in temp_color(level))
+                    if spec in ("temperature", "heat"):       # heat meter: each block shows its own temperature
+                        rgb = temp_color(level) if spec == "temperature" else heat_mix(self._color("accent")[:3], level)
+                        spec = "#%02x%02x%02x" % tuple(round(c * 255) for c in rgb)
                     for key in ("warn", "danger"):
                         if el.get(key) is not None and level > float(el[key]):
                             spec = el.get(f"{key}_color", "#ffb02e" if key == "warn" else "#ff4d4d")

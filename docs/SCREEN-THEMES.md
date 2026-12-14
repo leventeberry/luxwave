@@ -82,3 +82,6 @@ More value keys (fan/pump RPM, network, disk), per-element rotation/scaling anim
 ## Fonts
 Bundle `.ttf`/`.otf` files in `assets/` and reference them in `font`. Variable fonts work (bold uses the
 font's Bold instance). Include the font's license file (e.g. `OFL.txt`) next to it when you share a theme.
+
+## Color values
+`"#rrggbb"` / `"#rrggbbaa"`, `"accent"` (lighting color, or the theme's `accent`), `"heat"` (accent below 60 °C, amber by 80 °C, red by 95 °C — follows the element's `value`), `"temperature"` (cool blue → green → amber → red), or a gradient `{"from": …, "to": …}`.
