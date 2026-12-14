@@ -251,7 +251,7 @@ class Window(Adw.ApplicationWindow):
     def _targets(self, device):
         """All devices page -> devices following the shared look; device page -> that device."""
         if device is None:
-            return [d for d in self.lights if not self.store.is_custom(d.id)]
+            return list(self.lights)
         return [device]
 
     def _show_lighting(self, device):
@@ -299,12 +299,15 @@ class Window(Adw.ApplicationWindow):
             bar.connect("button-clicked", lambda *_: self._follow_all(device))
             outer.append(bar)
         elif device:
-            outer.append(Gtk.Label(label="Following the All devices look — any change here gives it its own look.",
+            outer.append(Gtk.Label(label="Following All devices. Changing something here gives it its own "
+                                         "look until you next change All devices.",
                                    xalign=0, wrap=True, css_classes=["dim-label"]))
-        elif len(targets) < len(self.lights):
+        else:
             custom = [self._label(d) for d in self.lights if self.store.is_custom(d.id)]
-            outer.append(Gtk.Label(label="Not changed from here (own look): " + ", ".join(custom),
-                                   xalign=0, wrap=True, css_classes=["dim-label"]))
+            if custom:
+                outer.append(Gtk.Label(label="Has its own look right now: " + ", ".join(custom) +
+                                       ". Any change here syncs them back up.",
+                                       xalign=0, wrap=True, css_classes=["dim-label"]))
 
         # effects
         outer.append(Gtk.Label(label="EFFECT", xalign=0, css_classes=["section-title"]))
@@ -731,6 +734,11 @@ class Window(Adw.ApplicationWindow):
         became_custom = key is not None and not self.store.is_custom(key)
         for k, v in kw.items():
             setattr(st, k, v)
+        if key is None:      # All devices: everything syncs, own looks are dropped
+            rejoined = [d for d in self.lights if self.store.is_custom(d.id)]
+            for d in rejoined:
+                self.store.clear_custom(d.id)
+            became_custom = bool(rejoined)    # refresh the sidebar badges
         self.store.set_state(key, st)
         self.store.save()
         self._update_accent(st)
