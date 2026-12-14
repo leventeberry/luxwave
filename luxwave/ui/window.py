@@ -114,7 +114,7 @@ class Window(Adw.ApplicationWindow):
         self.split.set_sidebar(Adw.NavigationPage(title=APP_NAME, child=tv))
 
     def _row(self, key, title, subtitle, icon, badge=None, getter=None):
-        row = Adw.ActionRow(title=title, subtitle=subtitle, activatable=True)
+        row = Adw.ActionRow(title=title, subtitle=subtitle, activatable=True, use_markup=False)  # "&" etc. stay text
         row.key = key
         if getter:
             dot = Preview(getter, 28, radius=14)
@@ -429,7 +429,7 @@ class Window(Adw.ApplicationWindow):
                 dl.append(row)
             ids = device.usb.ids if device.usb else device.vidpid
             where = f"USB {ids}" if ids else device.describe()
-            info = Adw.ActionRow(title="Hardware", subtitle=f"{device.vendor}  ·  {where}")
+            info = Adw.ActionRow(title="Hardware", subtitle=f"{device.vendor}  ·  {where}", use_markup=False)
             dl.append(info)
             outer.append(dl)
 

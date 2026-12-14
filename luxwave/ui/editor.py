@@ -349,7 +349,7 @@ class Editor(Adw.Window):
         self.layers.remove_all()
         for i in reversed(range(len(self.elements))):           # top of list = drawn last = on top
             el = self.elements[i]
-            row = Adw.ActionRow(title=self._label(el), subtitle=el["type"].capitalize())
+            row = Adw.ActionRow(title=self._label(el), subtitle=el["type"].capitalize(), use_markup=False)
             row.add_prefix(Gtk.Image(icon_name=ICONS.get(el["type"], "applications-graphics-symbolic")))
             row.index = i
             self.layers.append(row)
