@@ -1,6 +1,6 @@
 # Maintainer: Levente Berry <https://github.com/leventeberry>
 pkgname=luxwave
-pkgver=0.1.1
+pkgver=0.2.0
 pkgrel=1
 pkgdesc="RGB lighting and AIO screen control for Linux (Lian Li, MSI, and everything OpenRGB supports)"
 arch=('any')

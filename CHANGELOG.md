@@ -8,38 +8,40 @@ When a version ships, "Unreleased" becomes that version and these notes become t
 
 ## [Unreleased]
 
-### Fixed
-- Theme studio: switching **Live on pump** off now puts back what the screen showed before.
+## [0.2.0] — fans, curves and a whole new look
 
-### Changed
-- **New look:** a console-style interface — dot-grid backdrop with a glow in your lighting color, a live status bar
-  (temperatures, pump and fan speeds), animated page changes, and a Console home that shows your PC with every
-  device connected to it.
-- **Fans & pump:** an L-Connect-style curve grid — drag points, add or remove them, or start from Quiet / Balanced /
-  Performance; live RPM gauge and a marker showing where you are on the curve right now.
+### Fans & pump (new)
+- Control the Lian Li hub's fan ports and the Galahad II pump from Linux: **Quiet, Balanced, Performance**, a
+  **custom curve** you draw on an L-Connect-style grid, or a fixed speed — following CPU, GPU or coolant temperature.
+- Live fan RPM, pump RPM and coolant temperature, with a marker showing where you are on the curve right now.
+- Safe by design: motherboard control stays the default, fans never go below 25 % and the pump below 50 %,
+  everything goes to full speed above 90 °C, and LuxWave hands control back to the motherboard when it stops.
+
+### A whole new look
+- **Console:** your PC with every device connected to it by glowing lines, live temperatures, and quick look
+  controls for everything.
+- Dot-grid backdrop with a glow in your lighting color, a live status bar (temperatures, pump and fan speeds),
+  animated page changes, Space Grotesk and JetBrains Mono.
 - **Device pages:** a live animated drawing of each device in its current look (fans by port, pump ring, Strimer
   cables, motherboard zones, RAM, keyboard, mouse), Lighting / Fans / Settings tabs, and a new color picker
   (hue ring, color slots, swatches, hex code).
-- **AIO screen page:** a big live mirror of your pump screen in a device frame, theme cards with live thumbnails,
-  and brightness / rotation chips.
-- **Theme studio:** the editor redesigned like a design tool — tool strip, layers with live values, the canvas inside
-  a pump-screen bezel with resize handles, a grouped inspector, and a bottom bar for preview screen, grid, snapping,
-  guides and Live on pump. **Undo / redo** (Ctrl+Z / Ctrl+Shift+Z).
+- **AIO screen page:** a big live mirror of your pump screen, theme cards with live thumbnails, brightness and
+  rotation.
 
-### Changed
-- Theme editor: layers have readable names (Clock, CPU temperature, CPU load ring…) instead of codes, and you
-  can rename any layer.
+### Theme studio
+- Redesigned like a design tool: tool strip, layers with live values and readable names (rename any layer),
+  the canvas inside a pump-screen bezel with resize handles, and a bottom bar for preview screen, grid, snapping,
+  guides and Live on pump.
+- **Undo / redo** (Ctrl+Z / Ctrl+Shift+Z).
+- Themes can show coolant temperature, pump speed, fan speeds and CPU clock; Core, Telemetry and Stack now show
+  Liquid and Pump.
 
-### Added
-- **Fans & pump:** control the Lian Li hub's fan ports and the Galahad II pump from Linux — Quiet, Balanced,
-  Performance (following CPU, GPU or coolant temperature) or a fixed speed. Live fan RPM, pump RPM and coolant
-  temperature. Safe by design: motherboard control stays the default, fans never go below 25 % and the pump below
-  50 %, everything goes to full speed above 90 °C, and LuxWave hands control back to the motherboard when it stops.
-- Screen themes can show coolant temperature, pump speed, fan speeds and CPU clock; Core, Telemetry and Stack now
-  show Liquid and Pump as originally designed.
+### Fixed
+- Switching **Live on pump** off puts back what the screen showed before.
+- No more false "OpenRGB is running" warning about LuxWave's own OpenRGB.
 
-### Added
-- Menu → Support LuxWave opens GitHub Sponsors; the repo has a Sponsor button.
+### Support
+- Menu → Support LuxWave opens GitHub Sponsors; the repo has a Sponsor button. ♥
 
 ## [0.1.1] — installable package
 
@@ -80,6 +82,7 @@ When a version ships, "Unreleased" becomes that version and these notes become t
 - Motherboard and fan hub use Linux's standard HID driver (hidraw) on every distro.
 - 120 automated tests, run on Arch, Ubuntu 24.04, Debian 13 and Fedora for every change.
 
-[Unreleased]: https://github.com/leventeberry/luxwave/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/leventeberry/luxwave/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/leventeberry/luxwave/releases/tag/v0.2.0
 [0.1.1]: https://github.com/leventeberry/luxwave/releases/tag/v0.1.1
 [0.1.0]: https://github.com/leventeberry/luxwave/releases/tag/v0.1.0

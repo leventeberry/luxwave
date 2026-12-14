@@ -3,7 +3,7 @@
 # official-repo packages. The AUR recipe (../aur/PKGBUILD) uses python-openrgb from the AUR instead.
 # Build from this folder: cp ../luxwave.install . && makepkg
 pkgname=luxwave
-pkgver=0.1.1
+pkgver=0.2.0
 pkgrel=1
 pkgdesc="RGB lighting and AIO screen control for Linux (Lian Li, MSI, and everything OpenRGB supports)"
 arch=('x86_64')

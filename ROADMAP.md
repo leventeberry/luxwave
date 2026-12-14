@@ -17,7 +17,7 @@ Everything that works today (see the changelog). Before tagging, check on real h
 - [ ] Menu: Get help, Support LuxWave, About, Start at login
 - [ ] Launcher icon shows; fresh install from the README works
 
-## v0.2.0 — Fan & pump control  *(done, releasing)*
+## v0.2.0 — Fan & pump control  *(released, with the new console look)*
 Decoded from L-Connect captures (docs/WINDOWS-TODO.md).
 - Live fan and pump RPM (also usable on the AIO screen)
 - Fan curves per hub port and a pump curve, following CPU or GPU temperature; Quiet / Balanced / Performance presets
