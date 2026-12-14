@@ -8,6 +8,10 @@ When a version ships, "Unreleased" becomes that version and these notes become t
 
 ## [Unreleased]
 
+### Fixed
+- Motherboard and fan hub always use Linux's standard HID driver (hidraw), on every distro and with the
+  newest hidapi. Before, installs that got hidapi from pip used libusb, which takes the device away from the kernel.
+
 ## [0.1.0] — first public beta
 
 ### Lighting
