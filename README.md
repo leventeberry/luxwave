@@ -57,6 +57,11 @@
 
 ## Screenshots
 
+<p align="center">
+  <img src="docs/images/demo.webp" alt="LuxWave running on real hardware: fans, Strimer cables, RAM, motherboard and the AIO screen" width="360"><br>
+  <sub>Real hardware — fans, Strimer cables, RAM, motherboard and the AIO screen, all driven by LuxWave</sub>
+</p>
+
 | | |
 |---|---|
 | <img src="docs/images/app-fan-hub.jpg" alt="Device page: live fans, effects and the color ring"> | <img src="docs/images/app-strimer.jpg" alt="Strimer page with 26 effects"> |
