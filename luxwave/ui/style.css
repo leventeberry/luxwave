@@ -120,3 +120,9 @@ button.seg-chip:checked { color: #ffffff; border-color: var(--accent-bg-color); 
   box-shadow: 0 0 16px alpha(var(--accent-bg-color), 0.4); }
 .tile { padding: 10px 12px; border-radius: 12px; border: 1px solid alpha(#ffffff, 0.08); background: alpha(#ffffff, 0.02); }
 .tile .big-number { font-family: "JetBrains Mono", monospace; font-size: 18px; font-weight: 600; }
+
+/* ---------- device page ---------- */
+.hero { padding: 0; min-height: 250px; }
+.hero .big-number { font-family: "Space Grotesk", sans-serif; font-size: 28px; }
+button.slot-add { background: none; border: 1px dashed alpha(#ffffff, 0.2); color: #8a91a2; }
+entry.mono { font-family: "JetBrains Mono", monospace; border-radius: 10px; }

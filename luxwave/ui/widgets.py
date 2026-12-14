@@ -483,3 +483,245 @@ class RpmGauge(Animated):
         text(cr, val, cx, cy - 30, 44, SANS, Pango.Weight.BOLD, align=0.5)
         sub = self.caption + (f" · {self.duty}%" if self.duty is not None else "")
         text(cr, sub, cx, cy + 22, 12, MONO, rgba=(0.49, 0.52, 0.59, 1), align=0.5)
+
+
+def led_color(effect, colors, speed, t, pos):
+    """Color of one LED at position pos (0..1) along a device, time t — for the live device drawings."""
+    import colorsys
+    cols = [tuple(c / 255 for c in rgb) for rgb in (colors or [(160, 0, 255)])]
+    v = 0.35 + 0.25 * speed
+    if effect == "off":
+        return (0.06, 0.065, 0.08)
+    if effect in ("rainbow", "neon", "tunnel", "color_ring"):
+        return colorsys.hsv_to_rgb((pos - t * v * 0.25) % 1, 1, 1)
+    if effect in ("spectrum", "transform"):
+        return colorsys.hsv_to_rgb((t * v * 0.12) % 1, 1, 1)
+    if effect == "breathing":
+        k = 0.08 + 0.92 * (1 - math.cos(t * v * 1.4)) / 2
+        r, g, b = cols[int(t * v * 0.22) % len(cols)]
+        return (r * k, g * k, b * k)
+    if effect in ("static", "starry"):
+        r, g, b = cols[int(pos * len(cols) * 0.999)] if len(cols) > 1 else cols[0]
+        if effect == "starry":
+            k = 0.4 + 0.6 * max(0.0, math.sin(t * 2.3 + pos * 37.0))
+            return (r * k, g * k, b * k)
+        return (r, g, b)
+    # moving effects: a bright head travelling along with a fading tail
+    head = (t * v * 0.45) % 1.0
+    d = (head - pos) % 1.0
+    k = max(0.06, 1 - d * 3.2)
+    r, g, b = cols[int(t * v * 0.45) % len(cols)]
+    return (r * k, g * k, b * k)
+
+
+class DeviceHero(Animated):
+    """A live drawing of the device in its current look. getter() -> (effect, colors_rgb255, speed)."""
+
+    def __init__(self, kind, getter, count=None):
+        super().__init__(hexpand=True)
+        self.set_size_request(-1, 240)
+        self.kind, self.getter, self.count = kind, getter, count or [3, 3]
+
+    def draw(self, cr, w, h, t):
+        effect, colors, speed = self.getter()
+        f = lambda pos: led_color(effect, colors, speed, t, pos)  # noqa: E731
+        x0, rw = w * 0.40, w * 0.40                 # the drawing lives between the title (left) and stats (right)
+        cr.save()
+        cr.translate(x0, 0)
+        getattr(self, f"_{self.kind}", self._bar)(cr, rw, h, f)
+        cr.restore()
+
+    @staticmethod
+    def _glow(cr, x, y, r, rgb, a=0.55):
+        import cairo
+        g = cairo.RadialGradient(x, y, 0, x, y, r)
+        g.add_color_stop_rgba(0, *rgb, a)
+        g.add_color_stop_rgba(1, *rgb, 0)
+        cr.set_source(g)
+        cr.arc(x, y, r, 0, 2 * math.pi)
+        cr.fill()
+
+    def _fans(self, cr, w, h, f):
+        rows = [n for n in self.count if n] or [3]
+        size = min(100, (h - 30) / len(rows) - 14, (w - 40) / max(rows) - 18)
+        total = 0
+        for row, n in enumerate(rows):
+            y = h / 2 + (row - (len(rows) - 1) / 2) * (size + 16)
+            for i in range(n):
+                x = w * 0.5 + (i - (n - 1) / 2) * (size + 18)
+                c = f((total + i) / max(1, sum(rows)))
+                self._glow(cr, x, y, size * 0.85, c, 0.4)
+                for rr, lw in ((size * 0.46, size * 0.12), (size * 0.25, size * 0.05)):
+                    for k in range(24):                      # each ring is made of LEDs
+                        a0 = k / 24 * 2 * math.pi
+                        cr.set_source_rgb(*f(((total + i) + k / 24) / max(1, sum(rows))))
+                        cr.set_line_width(lw)
+                        cr.arc(x, y, rr, a0, a0 + 2 * math.pi / 24 + 0.02)
+                        cr.stroke()
+                cr.set_source_rgb(0.03, 0.035, 0.05)
+                cr.arc(x, y, size * 0.17, 0, 2 * math.pi)
+                cr.fill()
+            text(cr, f"PORT {row + 1}", w * 0.5 - (n / 2) * (size + 18) - 20, y - 7, 10, MONO,
+                 rgba=(0.36, 0.38, 0.45, 1), align=1)
+            total += n
+
+    def _ring(self, cr, w, h, f):
+        cx, cy, s = w / 2, h / 2, min(h - 40, 190)
+        self._glow(cr, cx, cy, s * 0.95, f(0.0), 0.35)
+        rounded(cr, cx - s / 2, cy - s / 2, s, s, 26)
+        cr.set_source_rgb(0.08, 0.085, 0.11)
+        cr.fill()
+        for k in range(48):                                  # LEDs around the pump head
+            p = k / 48
+            ang = p * 2 * math.pi
+            x = cx + math.cos(ang) * s * 0.56
+            y = cy + math.sin(ang) * s * 0.56
+            x = max(cx - s / 2 - 6, min(cx + s / 2 + 6, x))
+            y = max(cy - s / 2 - 6, min(cy + s / 2 + 6, y))
+            cr.set_source_rgb(*f(p))
+            cr.arc(x, y, 4.2, 0, 2 * math.pi)
+            cr.fill()
+        rounded(cr, cx - s * 0.38, cy - s * 0.38, s * 0.76, s * 0.76, 10)
+        cr.set_source_rgb(0.02, 0.022, 0.03)
+        cr.fill()
+        text(cr, "LCD", cx, cy - 8, 13, MONO, rgba=(0.3, 0.32, 0.4, 1), align=0.5)
+
+    def _strips(self, cr, w, h, f):
+        n = 6
+        x0, x1 = w * 0.04, w * 0.96
+        for r in range(n):
+            y = h / 2 + (r - (n - 1) / 2) * 22
+            for k in range(44):
+                p = k / 43
+                c = f((p + r * 0.04) % 1)
+                x = x0 + (x1 - x0) * p
+                self._glow(cr, x, y, 9, c, 0.25)
+                cr.set_source_rgb(*c)
+                cr.arc(x, y, 2.6, 0, 2 * math.pi)
+                cr.fill()
+
+    def _board(self, cr, w, h, f):
+        bw, bh = min(w * 0.5, 360), h - 40
+        x0, y0 = w / 2 - bw / 2, 20
+        rounded(cr, x0, y0, bw, bh, 10)
+        cr.set_source_rgb(0.07, 0.075, 0.1)
+        cr.fill_preserve()
+        cr.set_source_rgba(1, 1, 1, 0.08)
+        cr.stroke()
+        for i, (zx, zy, zw, zh) in enumerate(((0.06, 0.08, 0.28, 0.5), (0.62, 0.1, 0.05, 0.7), (0.06, 0.8, 0.88, 0.05))):
+            c = f(i / 3)
+            self._glow(cr, x0 + (zx + zw / 2) * bw, y0 + (zy + zh / 2) * bh, max(zw * bw, zh * bh) * 0.7, c, 0.35)
+            rounded(cr, x0 + zx * bw, y0 + zy * bh, zw * bw, zh * bh, 5)
+            cr.set_source_rgb(*c)
+            cr.fill()
+        text(cr, "ONBOARD", x0 + 0.06 * bw, y0 + 0.62 * bh, 10, MONO, rgba=(0.36, 0.38, 0.45, 1))
+
+    def _dram(self, cr, w, h, f):
+        for i in range(2):
+            x = w / 2 + (i - 0.5) * 70
+            rounded(cr, x - 18, 30, 36, h - 60, 5)
+            cr.set_source_rgb(0.07, 0.075, 0.1)
+            cr.fill()
+            for k in range(10):
+                c = f(k / 9)
+                cr.set_source_rgb(*c)
+                rounded(cr, x - 14, 36 + k * 9, 28, 6, 2)
+                cr.fill()
+            self._glow(cr, x, 70, 60, f(0.3), 0.3)
+
+    def _keyboard(self, cr, w, h, f):
+        cols, rows = 16, 5
+        kw = min(34, (w * 0.95) / cols)
+        x0 = w / 2 - cols * kw / 2
+        y0 = h / 2 - rows * kw / 2
+        for r in range(rows):
+            for c in range(cols):
+                col = f(c / cols)
+                rounded(cr, x0 + c * kw + 2, y0 + r * kw + 2, kw - 4, kw - 4, 5)
+                cr.set_source_rgba(*col, 0.85)
+                cr.fill()
+
+    def _mouse(self, cr, w, h, f):
+        cx, cy = w / 2, h / 2
+        self._glow(cr, cx, cy + 20, 110, f(0.5), 0.35)
+        cr.save()
+        cr.translate(cx, cy)
+        cr.scale(1, 1.45)
+        cr.arc(0, 0, 58, 0, 2 * math.pi)
+        cr.restore()
+        cr.set_source_rgb(0.08, 0.085, 0.11)
+        cr.fill()
+        cr.set_source_rgb(*f(0.2))
+        cr.rectangle(cx - 3, cy - 70, 6, 30)
+        cr.fill()
+        cr.set_source_rgb(*f(0.8))
+        cr.arc(cx, cy + 40, 12, 0, 2 * math.pi)
+        cr.fill()
+
+    def _bar(self, cr, w, h, f):
+        for k in range(80):
+            p = k / 79
+            c = f(p)
+            x = w * 0.1 + w * 0.8 * p
+            self._glow(cr, x, h / 2, 16, c, 0.25)
+            cr.set_source_rgb(*c)
+            rounded(cr, x - 3, h / 2 - 16, 6, 32, 3)
+            cr.fill()
+
+
+class HueRing(Animated):
+    """Color picker: drag around the ring for the hue; the orb in the middle shows the color.
+    set_color('#rrggbb'); on_pick('#rrggbb') when the user picks (on release)."""
+
+    def __init__(self, on_pick):
+        super().__init__()
+        self.set_size_request(260, 260)
+        self.on_pick, self.h, self.s, self.v = on_pick, 0.75, 1.0, 1.0
+        drag = Gtk.GestureDrag()
+        drag.connect("drag-begin", lambda _g, x, y: self._at(x, y))
+        drag.connect("drag-update", lambda g, dx, dy: self._at(g.get_start_point()[1] + dx, g.get_start_point()[2] + dy))
+        drag.connect("drag-end", lambda *_: self.on_pick(self.hex()))
+        self.add_controller(drag)
+
+    def set_color(self, hexstr):
+        import colorsys
+        r, g, b = (int(hexstr[i:i + 2], 16) / 255 for i in (1, 3, 5))
+        self.h, self.s, self.v = colorsys.rgb_to_hsv(r, g, b)
+
+    def hex(self):
+        import colorsys
+        return "#%02x%02x%02x" % tuple(round(c * 255) for c in colorsys.hsv_to_rgb(self.h, self.s, self.v))
+
+    def _at(self, x, y):
+        w, h = self.get_width(), self.get_height()
+        self.h = (math.atan2(y - h / 2, x - w / 2) / (2 * math.pi)) % 1.0
+        self.s = max(self.s, 0.85)
+        self.v = max(self.v, 0.85)
+
+    def draw(self, cr, w, h, t):
+        import colorsys
+        cx, cy = w / 2, h / 2
+        r = min(w, h) / 2 - 16
+        for k in range(180):                                 # the hue ring
+            a0 = k / 180 * 2 * math.pi
+            cr.set_source_rgb(*colorsys.hsv_to_rgb(k / 180, 1, 1))
+            cr.set_line_width(18)
+            cr.arc(cx, cy, r, a0, a0 + 2 * math.pi / 180 + 0.01)
+            cr.stroke()
+        rgb = colorsys.hsv_to_rgb(self.h, self.s, self.v)
+        DeviceHero._glow(cr, cx, cy, r * 0.85, rgb, 0.45)
+        cr.set_source_rgb(0.04, 0.045, 0.065)
+        cr.arc(cx, cy, r * 0.72, 0, 2 * math.pi)
+        cr.fill()
+        cr.set_source_rgb(*rgb)
+        cr.arc(cx, cy, r * 0.48, 0, 2 * math.pi)
+        cr.fill()
+        ang = self.h * 2 * math.pi                            # the handle
+        hx, hy = cx + math.cos(ang) * r, cy + math.sin(ang) * r
+        cr.set_source_rgb(*colorsys.hsv_to_rgb(self.h, 1, 1))
+        cr.arc(hx, hy, 11, 0, 2 * math.pi)
+        cr.fill_preserve()
+        cr.set_source_rgb(1, 1, 1)
+        cr.set_line_width(3.5)
+        cr.stroke()
+        text(cr, self.hex().upper(), cx, cy + r * 0.52, 12, MONO, rgba=(0.6, 0.63, 0.7, 1), align=0.5)

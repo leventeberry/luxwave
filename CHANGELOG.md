@@ -14,6 +14,9 @@ When a version ships, "Unreleased" becomes that version and these notes become t
   device connected to it.
 - **Fans & pump:** an L-Connect-style curve grid — drag points, add or remove them, or start from Quiet / Balanced /
   Performance; live RPM gauge and a marker showing where you are on the curve right now.
+- **Device pages:** a live animated drawing of each device in its current look (fans by port, pump ring, Strimer
+  cables, motherboard zones, RAM, keyboard, mouse), Lighting / Fans / Settings tabs, and a new color picker
+  (hue ring, color slots, swatches, hex code).
 
 ### Changed
 - Theme editor: layers have readable names (Clock, CPU temperature, CPU load ring…) instead of codes, and you

@@ -19,7 +19,7 @@ from ..drivers.base import EFFECTS, hex_to_rgb  # noqa: E402
 from ..state import Store  # noqa: E402
 from .. import engine  # noqa: E402
 from . import preview, widgets  # noqa: E402
-from .util import copy_into, hex_rgba, paint, pick_file, rgba_hex  # noqa: E402
+from .util import copy_into, paint, pick_file  # noqa: E402
 
 HERE = os.path.dirname(__file__)
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -470,196 +470,265 @@ class Window(Adw.ApplicationWindow):
             return list(self.lights)
         return [device]
 
+    HERO_KIND = {"slinf": "fans", "ga2lcd": "ring", "strimer": "strips", "msi761": "board"}
+    MOOD = {"static": "glowing", "off": "resting", "breathing": "breathing", "rainbow": "in color",
+            "spectrum": "in color"}
+
+    def _hero_kind(self, device):
+        if device is None:
+            return "bar"
+        if device.driver == "openrgb":
+            return {"dram": "dram", "keyboard": "keyboard", "mouse": "mouse"}.get(device.kind, "bar")
+        return self.HERO_KIND.get(device.driver, "bar")
+
+    def _hero(self, device, st):
+        """The live drawing of the device at the top of its page, with its name and status."""
+        key = device.id if device else None
+        sensors = engine.read_status().get("sensors", {})
+        count = None
+        if device is not None and device.driver == "slinf":
+            ports = [p for p in range(1, 5) if sensors.get(f"fan{p}.rpm")] or [1, 2]
+            count = [min(4, int(device.options.get(f"fans_port{p}", 3))) for p in ports][:2]
+
+        def getter():
+            s2 = self.store.state_for(key)
+            eff = device.pick_effect(s2.effect) if device else s2.effect
+            return eff, (None if device and eff in device.preset_colors else s2.rgb()), s2.speed
+        draw = widgets.DeviceHero(self._hero_kind(device), getter, count)
+        overlay = Gtk.Overlay(css_classes=["glass", "hero"])
+        overlay.set_child(draw)
+        acc = "#%02x%02x%02x" % tuple(round(c * 255) for c in self._accent_rgb())
+        left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, halign=Gtk.Align.START,
+                       valign=Gtk.Align.START, margin_start=24, margin_top=20)
+        cap = "ALL DEVICES" if device is None else f"LIVE · {device.vendor.upper()}"
+        left.append(Gtk.Label(label=cap, xalign=0, css_classes=["section-title"], margin_top=0, ellipsize=3,
+                              max_width_chars=40))
+        title = Gtk.Label(xalign=0, css_classes=["hero-title"], use_markup=True)
+        name = GLib.markup_escape_text(self._label(device) if device else "All devices")
+        eff = device.pick_effect(st.effect) if device else st.effect
+        mood = self.MOOD.get(eff, "in motion")
+        title.set_markup(f"{name} <span font_family='serif' style='italic' weight='normal' foreground='{acc}'>"
+                         f"— {mood}.</span>")
+        left.append(title)
+        if device is None:
+            custom = [self._label(d) for d in self.lights if self.store.is_custom(d.id)]
+            note = (f"{len(self.lights)} lights · changes here apply to all of them" +
+                    (f" (syncs {len(custom)} with their own look)" if custom else ""))
+            c = widgets.chip(GLib.markup_escape_text(note), "accent")
+            c.set_halign(Gtk.Align.START)
+            left.append(c)
+        elif self.store.is_custom(device.id):
+            row = Gtk.Box(spacing=8)
+            row.append(widgets.chip("own look", "accent"))
+            row.append(self._button("Use All devices look", lambda: self._follow_all(device)))
+            left.append(row)
+        else:
+            follow = widgets.chip("follows All devices", "ok")
+            follow.set_halign(Gtk.Align.START)
+            follow.set_tooltip_text("Changing something here gives it its own look until you next change All devices")
+            left.append(follow)
+        overlay.add_overlay(left)
+        right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, halign=Gtk.Align.END,
+                        valign=Gtk.Align.CENTER, margin_end=28)
+        stats = []
+        if device is not None and device.cooling:
+            for _ch, (label, _k, sensor) in device.cooling.items():
+                if sensors.get(sensor):
+                    stats.append((f"RPM · {label.upper()}", f"{sensors[sensor]:,}"))
+        if not stats:
+            stats = [("EFFECT", EFFECTS.get(eff, (eff,))[0]), ("BRIGHTNESS", f"{st.brightness}%")]
+        for cap2, val in stats[:3]:
+            right.append(Gtk.Label(label=cap2, xalign=1, css_classes=["section-title"], margin_top=6))
+            right.append(Gtk.Label(label=val, xalign=1, css_classes=["big-number"]))
+        overlay.add_overlay(right)
+        return overlay
+
     def _show_lighting(self, device):
         self._building = True
         key = device.id if device else None
         st = self.store.state_for(key)
+        tab = getattr(self, "_dev_tab", "lighting") if device is not None else "lighting"
+        tabs = Gtk.Box(spacing=6)
+        group = None
+        for t, label in (("lighting", "Lighting"), ("fans", "Fans"), ("settings", "Settings")):
+            if (t == "fans" and not (device and device.cooling)) or (t == "settings" and device is None):
+                continue
+            b = Gtk.ToggleButton(label=label, css_classes=["tab"], active=t == tab)
+            if group:
+                b.set_group(group)
+            group = group or b
+            b.connect("toggled", lambda btn, t=t: btn.get_active() and self._device_tab(device, t))
+            tabs.append(b)
+        body = self._settings_tab(device) if tab == "settings" else self._lighting_tab(device, st)
+        actions = [self._button("◎ Identify", lambda: self.identify([device]))] if device else []
+        self._set_actions(*actions)
+        self._present(self._page(self._hero(device, st), tabs, body))
+        self._set_crumb(self._label(device) if device else "Lighting")
+        self._update_accent(st)
+        self._building = False
+
+    def _device_tab(self, device, tab):
+        if tab == "fans":
+            self._cool_sel = f"{device.id}/{next(iter(device.cooling))}"
+            self._select(COOLING)
+            return
+        self._dev_tab = tab
+        GLib.idle_add(lambda: (self._show_lighting(device), False)[1])
+
+    def _lighting_tab(self, device, st):
+        key = device.id if device else None
         targets = self._targets(device)
         if device is None:
-            # only effects EVERY device can do; device-only effects live on that device's page
             effects = [e for e in EFFECTS if all(e in d.effects for d in self.lights)] or ["static", "off"]
             soon = []
         else:
             effects = [e for e in EFFECTS if e in device.effects]
             soon = [e for e in device.planned if e not in device.effects]
         max_colors = max([d.max_colors for d in (targets or self.lights)] or [1])
+        presets = device.preset_colors if device else set()
 
-        tv = Adw.ToolbarView()
-        tv.add_top_bar(Adw.HeaderBar(show_title=False))
-        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8,
-                        margin_top=8, margin_bottom=28, margin_start=28, margin_end=28)
-
-        # hero
-        hero = Preview(self._getter(device), 150, radius=22)
-        outer.append(hero)
-        head = Gtk.Box(spacing=12, margin_top=10)
-        tbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
-        title = self._label(device) if device else "All devices"
-        tbox.append(Gtk.Label(label=title, xalign=0, css_classes=["hero-title"]))
-        if device:
-            sub = device.describe()
-        else:
-            sub = "Effects every device can do. Each device's page has its own extra effects."
-        tbox.append(Gtk.Label(label=sub, xalign=0, wrap=True, css_classes=["hero-sub"]))
-        head.append(tbox)
-        if device:              # on All devices everything would flash: nothing to identify
-            ident = Gtk.Button(label="Identify", css_classes=["pill"], valign=Gtk.Align.CENTER,
-                               tooltip_text="Flash white for 2 seconds so you can see which lights this is")
-            ident.connect("clicked", lambda *_: self.identify([device]))
-            head.append(ident)
-        outer.append(head)
-
-        # who follows what
-        if device and self.store.is_custom(device.id):
-            bar = Adw.Banner(title="This device has its own look", button_label="Use All devices look",
-                             revealed=True)
-            bar.connect("button-clicked", lambda *_: self._follow_all(device))
-            outer.append(bar)
-        elif device:
-            outer.append(Gtk.Label(label="Following All devices. Changing something here gives it its own "
-                                         "look until you next change All devices.",
-                                   xalign=0, wrap=True, css_classes=["dim-label"]))
-        else:
-            custom = [self._label(d) for d in self.lights if self.store.is_custom(d.id)]
-            if custom:
-                outer.append(Gtk.Label(label="Has its own look right now: " + ", ".join(custom) +
-                                       ". Any change here syncs them back up.",
-                                       xalign=0, wrap=True, css_classes=["dim-label"]))
-
-        # effects
-        outer.append(Gtk.Label(label="EFFECT", xalign=0, css_classes=["section-title"]))
-        flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
-                           max_children_per_line=6, min_children_per_line=2,
-                           column_spacing=10, row_spacing=10)
+        left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, css_classes=["glass"], hexpand=True)
+        left.append(Gtk.Label(label=f"EFFECT · {len(effects)} {'ON EVERY DEVICE' if device is None else 'ON THIS DEVICE'}",
+                              xalign=0, css_classes=["section-title"], margin_top=0))
+        flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True, max_children_per_line=6,
+                           min_children_per_line=3, column_spacing=10, row_spacing=10)
         group = None
-        rank = {e: 0 for e in effects}
-        rank.update({e: 2 for e in soon})
         for e in effects + soon:
-            label, _, _ = EFFECTS[e]
             btn = Gtk.ToggleButton(css_classes=["effect-tile"], active=(e == st.effect))
             if group:
                 btn.set_group(group)
             group = group or btn
             inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-            ov = Gtk.Overlay()
-            presets = device.preset_colors if device else set()
             look = device.previews.get(e, e) if device else e
-            ov.set_child(Preview(lambda e=e, presets=presets, look=look: (look, None if e in presets else self.store.state_for(key).rgb(),
-                                              self.store.state_for(key).speed, 100), 54, radius=11))
-            pill = None
-            if rank[e] == 2:
-                pill = Gtk.Label(label="COMING SOON", css_classes=["pill-soon"])
+            pv = Preview(lambda e=e, look=look: (look, None if e in presets else self.store.state_for(key).rgb(),
+                                                 self.store.state_for(key).speed, 100), 52, radius=9)
+            ov = Gtk.Overlay(child=pv)
+            if e in soon:
+                pill = Gtk.Label(label="COMING SOON", css_classes=["pill-soon"], halign=Gtk.Align.CENTER,
+                                 valign=Gtk.Align.END, margin_bottom=4)
+                ov.add_overlay(pill)
                 btn.add_css_class("coming-soon")
                 btn.set_sensitive(False)
-                btn.set_tooltip_text("Being worked on for this device")
-            if pill:
-                pill.set_halign(Gtk.Align.CENTER)
-                pill.set_valign(Gtk.Align.END)
-                pill.set_margin_bottom(5)
-                ov.add_overlay(pill)
             inner.append(ov)
-            inner.append(Gtk.Label(label=label))
+            inner.append(Gtk.Label(label=EFFECTS[e][0], ellipsize=3))
             btn.set_child(inner)
             btn.connect("toggled", lambda b, e=e: b.get_active() and self._change(key, effect=e))
             flow.append(btn)
-        outer.append(flow)
+        left.append(flow)
+        left.append(Gtk.Label(label="FEEL", xalign=0, css_classes=["section-title"]))
+        feel = Gtk.Grid(column_spacing=18, row_spacing=12)
+        for i, (name, lo, hi, step, val, cb) in enumerate((
+                ("Speed", 0, 4, 1, st.speed, lambda v: self._change(key, speed=int(round(v)), rebuild=False)),
+                ("Brightness", 5, 100, 5, st.brightness, lambda v: self._change(key, brightness=int(v), rebuild=False)))):
+            feel.attach(Gtk.Label(label=name, xalign=0), 0, i, 1, 1)
+            sc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, lo, hi, step)
+            sc.set_value(val)
+            sc.set_hexpand(True)
+            sc.set_draw_value(False)
+            vl = Gtk.Label(label=f"{int(val * 25) if name == 'Speed' else int(val)}%", css_classes=["mono", "dim"],
+                           width_chars=5, xalign=1)
+            sc.connect("value-changed", lambda s, cb=cb, vl=vl, name=name: (
+                cb(s.get_value()), vl.set_label(f"{int(round(s.get_value()) * 25) if name == 'Speed' else int(s.get_value())}%")))
+            feel.attach(sc, 1, i, 1, 1)
+            feel.attach(vl, 2, i, 1, 1)
+        left.append(feel)
 
-        # colors
-        uses_colors = EFFECTS.get(st.effect, ("", True, True))[1]
-        outer.append(Gtk.Label(label="COLORS" if max_colors > 1 else "COLOR", xalign=0,
-                               css_classes=["section-title"]))
-        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, css_classes=["card-panel"])
-        panel.set_sensitive(uses_colors)
+        right = self._color_panel(key, st, max_colors)
+        uses_colors = EFFECTS.get(st.effect, ("", True))[1] and not (device and st.effect in presets)
+        right.set_sensitive(uses_colors)
+        if not uses_colors:
+            right.set_tooltip_text("This effect uses its own colors")
+        row = Gtk.Box(spacing=16)
+        row.append(left)
+        row.append(right)
+        return row
+
+    def _color_panel(self, key, st, max_colors):
+        """Hue ring + color slots + quick swatches + hex field."""
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, css_classes=["glass"])
+        panel.set_size_request(380, -1)
         colors = list(st.colors[:max_colors]) or ["#ff0000"]
         self.slot = min(getattr(self, "slot", 0), len(colors) - 1)
-        crow = Gtk.Box(spacing=10)
+        panel.append(Gtk.Label(label=f"COLOR · {self.slot + 1} OF {max_colors}" if max_colors > 1 else "COLOR",
+                               xalign=0, css_classes=["section-title"], margin_top=0))
+        slots = Gtk.Box(spacing=10)
+        slot_buttons = []
+
+        def pick(h, rebuild=False):
+            self._set_color(key, self.slot, h, rebuild=rebuild)
+            paint(slot_buttons[self.slot], h)
+            hexe.set_text(h.upper())
+        ring = widgets.HueRing(lambda h: pick(h))
+        ring.set_color(colors[self.slot])
+        ring.set_halign(Gtk.Align.CENTER)
+        panel.append(ring)
         for i, h in enumerate(colors):
-            b = Gtk.Button(css_classes=["slot"] + (["selected"] if i == self.slot else []),
-                           tooltip_text="Click to select · click again to pick any color")
+            b = Gtk.Button(css_classes=["slot"] + (["selected"] if i == self.slot else []), tooltip_text=h)
             paint(b, h)
-            b.connect("clicked", lambda _b, i=i, h=h: self._slot_clicked(key, i, h))
-            crow.append(b)
+            b.connect("clicked", lambda _b, i=i: (setattr(self, "slot", i), self._rebuild()))
+            slot_buttons.append(b)
+            slots.append(b)
         if len(colors) < max_colors:
-            add = Gtk.Button(icon_name="list-add-symbolic", css_classes=["circular", "flat"],
-                             valign=Gtk.Align.CENTER, tooltip_text="Add a color")
+            add = Gtk.Button(label="＋", css_classes=["slot", "slot-add"], tooltip_text="Add a color")
             add.connect("clicked", lambda *_: self._add_color(key, colors))
-            crow.append(add)
+            slots.append(add)
         if len(colors) > 1:
-            rm = Gtk.Button(icon_name="user-trash-symbolic", css_classes=["circular", "flat"],
-                            valign=Gtk.Align.CENTER, tooltip_text="Remove the selected color")
+            rm = Gtk.Button(icon_name="user-trash-symbolic", css_classes=["flat", "circular"], valign=Gtk.Align.CENTER,
+                            tooltip_text="Remove the selected color")
             rm.connect("clicked", lambda *_: self._remove_color(key, colors))
-            crow.append(rm)
-        hint = ("Presets fill the selected color. Extra colors alternate across fans."
-                if max_colors > 1 else "Pick a preset, or click the color to choose any shade.")
-        crow.append(Gtk.Label(label=hint, css_classes=["dim-label"], wrap=True, xalign=0, hexpand=True))
-        panel.append(crow)
-        prow = Gtk.Box(spacing=8)
+            slots.append(rm)
+        slots.append(Gtk.Box(hexpand=True))
+        hexe = Gtk.Entry(text=colors[self.slot].upper(), max_length=7, width_chars=8, css_classes=["mono"],
+                         valign=Gtk.Align.CENTER)
+
+        def typed(e):
+            v = e.get_text().strip()
+            v = v if v.startswith("#") else "#" + v
+            if len(v) == 7 and all(c in "0123456789abcdefABCDEF" for c in v[1:]):
+                ring.set_color(v.lower())
+                pick(v.lower())
+        hexe.connect("activate", typed)
+        slots.append(hexe)
+        panel.append(slots)
+        sw = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=10, min_children_per_line=5,
+                         column_spacing=8, row_spacing=8)
         for h in PRESETS:
             b = Gtk.Button(css_classes=["swatch"], tooltip_text=h)
             paint(b, h)
-            b.connect("clicked", lambda *_, h=h: self._set_color(key, self.slot, h, rebuild=True))
-            prow.append(b)
-        panel.append(prow)
-        if not uses_colors:
-            panel.set_tooltip_text("This effect uses its own colors")
-        outer.append(panel)
+            b.connect("clicked", lambda *_, h=h: (ring.set_color(h), pick(h)))
+            sw.append(b)
+        panel.append(sw)
+        if max_colors > 1:
+            panel.append(Gtk.Label(label="Extra colors alternate across fans and LEDs.", xalign=0,
+                                   css_classes=["dim"], wrap=True))
+        return panel
 
-        # speed / brightness
-        outer.append(Gtk.Label(label="FEEL", xalign=0, css_classes=["section-title"]))
-        feel = Gtk.ListBox(css_classes=["boxed-list"], selection_mode=Gtk.SelectionMode.NONE)
-        feel.append(self._scale_row("Speed", "Slow → fast", 0, 4, 1, st.speed,
-                                    lambda v: self._change(key, speed=int(round(v)), rebuild=False)))
-        feel.append(self._scale_row("Brightness", "Percent", 5, 100, 5, st.brightness,
-                                    lambda v: self._change(key, brightness=int(v), rebuild=False)))
-        outer.append(feel)
-
-        # device settings
-        if device:
-            outer.append(Gtk.Label(label="DEVICE", xalign=0, css_classes=["section-title"]))
-            dl = Gtk.ListBox(css_classes=["boxed-list"], selection_mode=Gtk.SelectionMode.NONE)
-            name = Adw.EntryRow(title="Name", text=self._label(device),
-                                show_apply_button=True)
-            name.connect("apply", lambda r: self._rename(device, r.get_text()))
-            dl.append(name)
-            for s in device.settings:
-                if s.kind == "int":
-                    row = Adw.SpinRow.new_with_range(s.minimum, s.maximum, 1)
-                    row.set_title(s.label)
-                    row.set_subtitle(s.help)
-                    row.set_value(int(device.options[s.key]))
-                    row.connect("notify::value", lambda r, _p, s=s: self._option(device, s.key, int(r.get_value())))
-                else:
-                    row = Adw.EntryRow(title=s.label, text=str(device.options[s.key]), show_apply_button=True)
-                    row.set_tooltip_text(s.help)
-                    row.connect("apply", lambda r, s=s: self._option(device, s.key, r.get_text().strip()))
-                dl.append(row)
-            ids = device.usb.ids if device.usb else device.vidpid
-            where = f"USB {ids}" if ids else device.describe()
-            info = Adw.ActionRow(title="Hardware", subtitle=f"{device.vendor}  ·  {where}", use_markup=False)
-            dl.append(info)
-            outer.append(dl)
-
-        clamp = Adw.Clamp(maximum_size=900, child=outer)
-        tv.set_content(Gtk.ScrolledWindow(child=clamp, vexpand=True))
-        self.content_page.set_child(tv)
-        self.content_page.set_title(title)
-        self._update_accent(st)
-        self._building = False
-
-    def _slot_clicked(self, key, i, h):
-        if i != self.slot:
-            self.slot = i
-            self._rebuild()
-            return
-        dlg = Gtk.ColorDialog(with_alpha=False, title="Choose a color")
-
-        def done(d, res):
-            try:
-                rgba = d.choose_rgba_finish(res)
-            except GLib.Error:
-                return
-            self._set_color(key, i, rgba_hex(rgba), rebuild=True)
-        dlg.choose_rgba(self, hex_rgba(h), None, done)
+    def _settings_tab(self, device):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, css_classes=["glass"])
+        dl = Gtk.ListBox(css_classes=["boxed-list"], selection_mode=Gtk.SelectionMode.NONE)
+        name = Adw.EntryRow(title="Name", text=self._label(device), show_apply_button=True)
+        name.connect("apply", lambda r: self._rename(device, r.get_text()))
+        dl.append(name)
+        for s in device.settings:
+            if s.kind == "int":
+                row = Adw.SpinRow.new_with_range(s.minimum, s.maximum, 1)
+                row.set_title(s.label)
+                row.set_subtitle(s.help)
+                row.set_value(int(device.options[s.key]))
+                row.connect("notify::value", lambda r, _p, s=s: self._option(device, s.key, int(r.get_value())))
+            else:
+                row = Adw.EntryRow(title=s.label, text=str(device.options[s.key]), show_apply_button=True)
+                row.set_tooltip_text(s.help)
+                row.connect("apply", lambda r, s=s: self._option(device, s.key, r.get_text().strip()))
+            dl.append(row)
+        ids = device.usb.ids if device.usb else device.vidpid
+        where = f"USB {ids}" if ids else device.describe()
+        dl.append(Adw.ActionRow(title="Hardware", subtitle=f"{device.vendor}  ·  {where}", use_markup=False))
+        dl.append(Adw.ActionRow(title="Support level", use_markup=False,
+                                subtitle="Verified on real hardware" if device.status == "verified"
+                                else "Experimental — please report how it works"))
+        box.append(dl)
+        return box
 
     def _add_color(self, key, colors):
         nxt = next((p for p in PRESETS if p not in colors), "#ffffff")
