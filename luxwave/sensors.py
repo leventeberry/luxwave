@@ -50,6 +50,17 @@ def _amd_gpu():
     return None
 
 
+HARDWARE = {}          # fan/pump RPM, coolant temperature … (filled by the engine's cooling loop)
+
+
+def hardware():
+    """Hardware readings: live in the engine process, from the engine's status file anywhere else."""
+    if HARDWARE:
+        return dict(HARDWARE)
+    from .engine import read_status
+    return read_status().get("sensors", {})
+
+
 class Stats:
     """Samples once a second on its own thread; .values is always ready to read."""
 
@@ -76,6 +87,7 @@ class Stats:
 
     def _sample(self):
         v = dict(self.values)
+        v["hw"] = hardware()
         if self._cpu_temp:
             v["cpu_temp"] = int(_read(self._cpu_temp, "0")) / 1000
         freqs = [int(x) for x in (_read(p) for p in glob.glob("/sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq"))

@@ -38,6 +38,8 @@
 - **Auto-detects your hardware** — no config files, no wiring diagrams.
 - **Native drivers** for hardware nothing else on Linux supports (reverse engineered from USB captures).
 - **Everything OpenRGB supports** (1,200+ devices) through a built-in bridge.
+- **Fan & pump control** for Lian Li hubs and the Galahad II pump: quiet/balanced/performance curves or a fixed
+  speed, live RPM and coolant temperature — with safety floors and automatic hand-back to the motherboard.
 - **One look everywhere**, or give any device its own look.
 - **Effects run on the hardware** — smooth, with almost no CPU use.
 - **Starts with your PC** (Menu → Start LuxWave at login); a small background engine keeps animations

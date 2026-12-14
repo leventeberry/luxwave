@@ -5,6 +5,7 @@ From L-Connect captures (docs/sl-infinity.md):
 - 4 ports x 2 channels: channel 2p = inner ring (8 LEDs/fan), 2p+1 = outer ring (12 LEDs/fan).
 - Commit per channel: `e0 1C <mode> <speed> <direction> <brightness>`.
 """
+import threading
 import time
 
 from ._hid import hid
@@ -38,12 +39,17 @@ class SLInfinity(Device):
                "stack", "neon", "tunnel", "staggered", "off"]
     max_colors = 4
     openrgb_detectors = ["Lian Li Uni Hub - SL Infinity"]
+    cooling = {str(p): (f"Port {p} fans", "fan", f"fan{p}.rpm") for p in range(1, 5)}
     settings = [Setting(f"fans_port{p}", f"Fans on port {p}", "int", 4, 0, 6,
                         "How many fans are chained on this hub port") for p in range(1, 5)]
 
     def describe(self):
         n = sum(int(self.options[f"fans_port{p}"]) for p in range(1, 5))
         return f"{n} fan slots on 4 ports"
+
+    def __init__(self, usb=None, board=None):
+        super().__init__(usb, board)
+        self.lock = threading.Lock()          # lighting and fan control never talk to the hub at once
 
     def _open(self):
         for d in hid.enumerate(VID, PID):
@@ -53,7 +59,41 @@ class SLInfinity(Device):
                 return dev
         raise RuntimeError("hub not found")
 
+    def _cmd(self, dev, *b):
+        dev.send_feature_report(bytes([0xE0, *b]).ljust(7, b"\0"))
+        time.sleep(0.02)
+
+    def read_cooling(self):
+        """Fan RPM per port: send `e0 50 00`, then fetch input report 0xE0 (u16 BE per port)."""
+        with self.lock:
+            dev = self._open()
+            try:
+                self._cmd(dev, 0x50, 0x00)
+                r = bytes(dev.get_input_report(0xE0, 65))
+            finally:
+                dev.close()
+        return {f"fan{p}.rpm": int.from_bytes(r[2 * p - 1:2 * p + 1], "big") for p in range(1, 5)}
+
+    def set_cooling(self, channel, duty):
+        """`e0 10 62 XY` (X = port bit, Y = 1 motherboard / 0 manual), then `e0 2P 00 DD` (duty %)."""
+        port = int(channel)
+        bit = 1 << (port + 3)                 # ports 1-4 -> 0x10, 0x20, 0x40, 0x80
+        with self.lock:
+            dev = self._open()
+            try:
+                if duty is None:
+                    self._cmd(dev, 0x10, 0x62, bit | 1)
+                else:
+                    self._cmd(dev, 0x10, 0x62, bit)
+                    self._cmd(dev, 0x20 + port - 1, 0x00, max(0, min(100, int(duty))))
+            finally:
+                dev.close()
+
     def apply(self, state: State):
+        with self.lock:
+            self._apply(state)
+
+    def _apply(self, state: State):
         effect = self.pick_effect(state.effect)
         colors = [(0, 0, 0)] if effect == "off" else [cap460(c) for c in state.led_rgb()]
         fans = [int(self.options[f"fans_port{p}"]) for p in range(1, 5)]

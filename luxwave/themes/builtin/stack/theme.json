@@ -99,23 +99,26 @@
     },
     {
       "type": "text",
-      "text": "RAM",
+      "text": "H₂O",
       "x": 340,
       "y": 420,
       "size": 17,
       "font": "assets/JetBrainsMono.ttf",
       "color": "#aab4c3",
-      "letter_spacing": 2
+      "letter_spacing": 2,
+      "visible_if": "liquid.temp"
     },
     {
       "type": "text",
-      "text": "{ram.used:.0f}%",
+      "text": "{liquid.temp:.0f}°",
       "x": 340,
       "y": 460,
       "size": 36,
       "font": "assets/SpaceGrotesk.ttf",
-      "color": "#eef2f7",
-      "weight": "bold"
+      "color": "heat",
+      "weight": "bold",
+      "value": "liquid.temp",
+      "visible_if": "liquid.temp"
     }
   ]
 }

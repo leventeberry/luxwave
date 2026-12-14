@@ -129,7 +129,7 @@ def flat_values(stats):
     return {"cpu.temp": stats.get("cpu_temp"), "cpu.load": stats.get("cpu_load"),
             "gpu.temp": stats.get("gpu_temp"), "gpu.load": stats.get("gpu_load"),
             "gpu.name": stats.get("gpu_name") or None, "ram.used": stats.get("ram"),
-            "cpu.freq": stats.get("cpu_freq")}
+            "cpu.freq": stats.get("cpu_freq"), **(stats.get("hw") or {})}
 
 
 def _hex(c):

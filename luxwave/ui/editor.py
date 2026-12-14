@@ -19,10 +19,14 @@ from .util import copy_into, hex_rgba, pick_file, rgba_hex  # noqa: E402
 VIEW_DEFAULTS = {"show_grid": False, "snap_grid": False, "guides": True, "grid": 20}
 
 VALUES = [("cpu.temp", "CPU temperature"), ("cpu.load", "CPU load"), ("gpu.temp", "GPU temperature"),
-          ("gpu.load", "GPU load"), ("ram.used", "Memory used")]
+          ("gpu.load", "GPU load"), ("ram.used", "Memory used"), ("liquid.temp", "Coolant temperature"),
+          ("pump.rpm", "Pump speed (RPM)"), ("fan1.rpm", "Fans, port 1 (RPM)"), ("fan2.rpm", "Fans, port 2 (RPM)"),
+          ("cpu.freq", "CPU clock (GHz)")]
 PLACEHOLDERS = [("Time", "{time:%H:%M}"), ("Date", "{date:%A %d %B}"), ("CPU temp", "{cpu.temp:.0f}°"),
-                ("CPU load", "{cpu.load:.0f}%"), ("GPU temp", "{gpu.temp:.0f}°"), ("GPU load", "{gpu.load:.0f}%"),
-                ("GPU name", "{gpu.name}"), ("Memory", "{ram.used:.0f}%")]
+                ("CPU load", "{cpu.load:.0f}%"), ("CPU clock", "{cpu.freq:.1f} GHz"), ("GPU temp", "{gpu.temp:.0f}°"),
+                ("GPU load", "{gpu.load:.0f}%"), ("GPU name", "{gpu.name}"), ("Memory", "{ram.used:.0f}%"),
+                ("Coolant temp", "{liquid.temp:.1f}°"), ("Pump speed", "{pump.rpm:.0f} rpm"),
+                ("Fan speed (port 1)", "{fan1.rpm:.0f} rpm")]
 COLOR_MODES = [("accent", "Lighting color"), ("heat", "Lighting color → hot"), ("temperature", "Heat (cool → hot)"),
                ("gradient", "Lighting color → heat"), ("custom", "Custom color")]
 NEW = {

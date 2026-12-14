@@ -194,8 +194,10 @@ class Engine:
             self.dirty = True
 
     def _write_status(self):
-        data = {"pid": os.getpid(), "errors": self.errors,
-                "animating": sorted(self.anim), "devices": [d.id for d in self.devices]}
+        from .sensors import HARDWARE
+        data = {"pid": os.getpid(), "errors": self.errors, "animating": sorted(self.anim),
+                "devices": [d.id for d in self.devices], "sensors": dict(HARDWARE),
+                "cooling": dict(getattr(self, "duties", {}))}
         tmp = STATUS + ".tmp"
         with open(tmp, "w") as f:
             json.dump(data, f)
@@ -207,6 +209,7 @@ class Engine:
             signal.signal(sig, lambda *_: setattr(self, "stop", True))
         self._scan_native()
         threading.Thread(target=self._load_bridge, daemon=True).start()
+        threading.Thread(target=self._cooling_loop, daemon=True).start()
         seen_state, seen_cmd = _mtime(PATH), _mtime(CMD)
         print(f"engine started, pid {os.getpid()}", flush=True)
         while not self.stop:
@@ -239,7 +242,51 @@ class Engine:
             time.sleep(1 / FPS if self.anim else 0.1)
         self.shutdown()
 
+    # ----- fans & pump -----
+    def _cooling_loop(self):
+        """Once a second: read fan/pump sensors, work out each channel's speed, send what changed.
+        The hardware keeps the last speed forever, so on any doubt a channel goes back to the motherboard."""
+        from .cooling import Smoother, target
+        from .sensors import HARDWARE, Stats
+        from .themes import flat_values
+        stats, smooth = Stats(), Smoother()
+        self.duties, sent, last_send = {}, {}, {}
+        while not self.stop:
+            time.sleep(1.0)
+            cfg = Store().data.get("cooling", {})
+            for d in [d for d in self.native if d.cooling]:
+                try:
+                    HARDWARE.update(d.read_cooling())
+                    self.errors.pop(f"{d.id}:cooling", None)
+                except Exception as e:
+                    self.errors[f"{d.id}:cooling"] = f"fan/pump reading: {e}"
+            values = {**flat_values(stats.values), **HARDWARE}
+            for d in [d for d in self.native if d.cooling]:
+                for ch, (_label, kind, _sensor) in d.cooling.items():
+                    key = f"{d.id}/{ch}"
+                    want = smooth(key, target(kind, cfg.get(d.id, {}).get(ch, {}), values))
+                    stale = time.monotonic() - last_send.get(key, 0) > 10      # resend now and then (replug)
+                    if key in sent and sent[key] == want and not stale:
+                        continue
+                    try:
+                        d.set_cooling(ch, want)
+                        sent[key], last_send[key] = want, time.monotonic()
+                    except Exception as e:
+                        self.errors[f"{key}:cooling"] = f"fan/pump control: {e}"
+                    self.duties[key] = want
+            self._write_status()
+        stats.stop()
+
+    def _release_cooling(self):
+        for d in [d for d in self.native if d.cooling]:
+            for ch in d.cooling:
+                try:
+                    d.set_cooling(ch, None)       # back to the motherboard
+                except Exception:
+                    pass
+
     def shutdown(self):
+        self._release_cooling()
         for p in self.players.values():
             p.halt()
         for d in self.native:

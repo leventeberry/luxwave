@@ -127,6 +127,7 @@ class Device:
     lighting = True                # False for non-light devices (e.g. an LCD screen)
     preset_colors: set = set()     # effects that ignore the chosen colors (built into the device)
     previews: dict = {}            # effect -> preview to draw instead of the standard one (from captures)
+    cooling: dict = {}             # channel -> (label, "fan" | "pump", sensor key for its RPM)
 
     def __init__(self, usb=None, board=None):
         self.usb = usb
@@ -159,6 +160,15 @@ class Device:
 
     def frame(self, state: State, t: float):
         """One animation frame for a soft effect (called by the engine)."""
+        raise NotImplementedError
+
+    # fan / pump control (only for devices with `cooling` channels)
+    def read_cooling(self):
+        """Sensor values this device measures, e.g. {"fan1.rpm": 1245, "liquid.temp": 29.0}."""
+        return {}
+
+    def set_cooling(self, channel, duty):
+        """duty % (int) to take control, or None to hand the channel back to the motherboard."""
         raise NotImplementedError
 
     def identify(self):

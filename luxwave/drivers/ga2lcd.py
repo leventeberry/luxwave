@@ -7,6 +7,9 @@ DIR = direction. Every effect runs in the pump itself, so nothing has to keep ru
 """
 import glob
 import os
+import select
+import threading
+import time
 
 from .base import Device, State, cap460
 
@@ -34,10 +37,40 @@ class GalahadLCD(Device):
     effects = ["static", "breathing", "rainbow", "spectrum", "runway", "meteor", "ticker", "fluctuation",
                "transmit", "starlight", "starry", "off"]
     max_colors = 4
+    cooling = {"pump": ("Pump", "pump", "pump.rpm")}
 
     def __init__(self, usb=None, board=None):
         super().__init__(usb, board)
         self._fd = None
+        self.lock = threading.Lock()
+
+    def _message(self, cmd, payload=b""):
+        """`01 <cmd> <len u32 BE> <payload>` as one 64-byte report."""
+        self._write_report((bytes([0x01, cmd]) + len(payload).to_bytes(4, "big") + payload).ljust(64, b"\0"))
+
+    def read_cooling(self):
+        """`01 81` status: reply body bytes 2-3 = pump RPM, 4-5 = coolant temperature x10."""
+        with self.lock:
+            if self._fd is None:
+                self._fd = os.open(_hidraw(), os.O_RDWR)
+            while select.select([self._fd], [], [], 0)[0]:
+                os.read(self._fd, 1024)       # drop stale replies (screen, earlier polls)
+            self._message(0x81)
+            end = time.monotonic() + 1.0
+            while time.monotonic() < end:
+                if not select.select([self._fd], [], [], 0.1)[0]:
+                    continue
+                r = os.read(self._fd, 1024)
+                if r[:2] == b"\x01\x81":
+                    body = r[6:6 + int.from_bytes(r[2:6], "big")]
+                    return {"pump.rpm": int.from_bytes(body[2:4], "big"),
+                            "liquid.temp": int.from_bytes(body[4:6], "big") / 10}
+        raise RuntimeError("AIO did not answer the status request")
+
+    def set_cooling(self, channel, duty):
+        """`01 8a <sync> <duty>`: sync 01 = follow the motherboard's PWM, 00 = our duty %."""
+        with self.lock:
+            self._message(0x8A, bytes([1, 60]) if duty is None else bytes([0, max(0, min(100, int(duty)))]))
 
     def _write_report(self, report):
         for attempt in (0, 1):

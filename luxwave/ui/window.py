@@ -26,6 +26,10 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 PRESETS = ["#ff0000", "#ff5a00", "#ffc800", "#00ff00", "#00ffc8", "#00b4ff", "#0000ff", "#8c00ff", "#ff00c8", "#ffffff"]
 UNIT = os.path.expanduser("~/.config/systemd/user/luxwave.service")
 ALL = "__all__"
+COOLING = "__cooling__"
+MODE_LABELS = {"motherboard": "Motherboard (default)", "quiet": "Quiet", "balanced": "Balanced",
+               "performance": "Performance", "fixed": "Fixed speed"}
+SOURCE_LABELS = {"cpu": "CPU temperature", "gpu": "GPU temperature", "liquid": "Coolant temperature"}
 
 
 class Preview(Gtk.DrawingArea):
@@ -168,8 +172,15 @@ class Window(Adw.ApplicationWindow):
                 idx[d.name] = idx.get(d.name, 0) + 1
                 d.default_label = f"{d.name} {idx[d.name]}"
         self.list.remove_all()
+        if any(d.cooling for d in self.devices):
+            custom = sum(1 for chans in self.store.data.get("cooling", {}).values()
+                         for c in chans.values() if c.get("mode", "motherboard") != "motherboard")
+            self._cooling_row = self._row(COOLING, "Fans & pump", f"{custom} controlled by LuxWave" if custom
+                                          else "Motherboard control", "weather-windy-symbolic")
         self.list.append(self._row(ALL, "All devices", f"{len(self.lights)} lights connected",
                                    "view-grid-symbolic", getter=self._getter(None)))
+        if getattr(self, "_cooling_row", None) is not None and any(d.cooling for d in self.devices):
+            self.list.append(self._cooling_row)
         for d in self.devices:
             if not d.lighting:
                 sc = self.store.screen(d.id)
@@ -221,6 +232,8 @@ class Window(Adw.ApplicationWindow):
         self.current = row.key
         if row.key.startswith("unsupported:"):
             self._show_unsupported(self.shown_unsupported[int(row.key.split(":")[1])])
+        elif row.key == COOLING:
+            self._show_cooling()
         else:
             dev = None if row.key == ALL else self._device(row.key)
             if dev is not None and not dev.lighting:
@@ -646,6 +659,85 @@ class Window(Adw.ApplicationWindow):
         if rebuild:
             GLib.idle_add(lambda: (self.rescan(native=False), False)[1])
 
+    # ---------- fans & pump page ----------
+    def _cooling_cfg(self, dev, ch):
+        return self.store.data.setdefault("cooling", {}).setdefault(dev.id, {}).setdefault(ch, {"mode": "motherboard"})
+
+    def _show_cooling(self):
+        from ..cooling import EMERGENCY_C, FAN_FLOOR, PUMP_FLOOR
+        self._building = True
+        tv = Adw.ToolbarView()
+        tv.add_top_bar(Adw.HeaderBar(show_title=False))
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10,
+                        margin_top=8, margin_bottom=28, margin_start=28, margin_end=28)
+        outer.append(Gtk.Label(label="Fans & pump", xalign=0, css_classes=["hero-title"]))
+        outer.append(Gtk.Label(label="Motherboard keeps control unless you pick a curve or a fixed speed. LuxWave never "
+                                     f"goes below {FAN_FLOOR} % (fans) or {PUMP_FLOOR} % (pump), goes to full speed above "
+                                     f"{EMERGENCY_C} °C, and hands everything back to the motherboard when it stops.",
+                               xalign=0, wrap=True, css_classes=["hero-sub"]))
+        sensors = engine.read_status().get("sensors", {})
+        self._rpm_labels = {}
+        for d in [d for d in self.devices if d.cooling]:
+            outer.append(Gtk.Label(label=self._label(d).upper(), xalign=0, css_classes=["section-title"]))
+            lb = Gtk.ListBox(css_classes=["boxed-list"], selection_mode=Gtk.SelectionMode.NONE)
+            for ch, (label, kind, sensor) in d.cooling.items():
+                cfg = self._cooling_cfg(d, ch)
+                rpm = sensors.get(sensor)
+                if kind == "fan" and rpm == 0 and cfg.get("mode", "motherboard") == "motherboard":
+                    continue                                     # no fans on this port
+                exp = Adw.ExpanderRow(title=label, subtitle=self._rpm_text(rpm))
+                self._rpm_labels[sensor] = exp
+                modes = list(MODE_LABELS)
+                mode = Adw.ComboRow(title="Speed", model=Gtk.StringList.new([MODE_LABELS[m] for m in modes]))
+                mode.set_selected(modes.index(cfg.get("mode", "motherboard")))
+                mode.connect("notify::selected", lambda r, _p, d=d, ch=ch, modes=modes:
+                             self._set_cooling(d, ch, mode=modes[r.get_selected()], rebuild=True))
+                exp.add_row(mode)
+                if cfg.get("mode") == "fixed":
+                    floor = PUMP_FLOOR if kind == "pump" else FAN_FLOOR
+                    exp.add_row(self._scale_row("Fixed speed", "Percent", floor, 100, 5, cfg.get("duty", 60),
+                                                lambda v, d=d, ch=ch: self._set_cooling(d, ch, duty=int(v))))
+                elif cfg.get("mode", "motherboard") != "motherboard":
+                    srcs = list(SOURCE_LABELS)
+                    src = Adw.ComboRow(title="Follows", model=Gtk.StringList.new([SOURCE_LABELS[s] for s in srcs]))
+                    src.set_selected(srcs.index(cfg.get("source", "cpu")))
+                    src.connect("notify::selected", lambda r, _p, d=d, ch=ch, srcs=srcs:
+                                self._set_cooling(d, ch, source=srcs[r.get_selected()]))
+                    exp.add_row(src)
+                exp.set_expanded(cfg.get("mode", "motherboard") != "motherboard")
+                lb.append(exp)
+            outer.append(lb)
+        if "liquid.temp" in sensors:
+            self._rpm_labels["liquid.temp"] = Gtk.Label(xalign=0, css_classes=["dim-label"])
+            outer.append(self._rpm_labels["liquid.temp"])
+            self._update_cooling_labels(sensors)
+        clamp = Adw.Clamp(maximum_size=900, child=outer)
+        tv.set_content(Gtk.ScrolledWindow(child=clamp, vexpand=True))
+        self.content_page.set_child(tv)
+        self.content_page.set_title("Fans & pump")
+        self._building = False
+
+    @staticmethod
+    def _rpm_text(rpm):
+        return "No reading yet" if rpm is None else ("Stopped / not connected" if rpm == 0 else f"{rpm:,} RPM")
+
+    def _update_cooling_labels(self, sensors):
+        for key, w in list(getattr(self, "_rpm_labels", {}).items()):
+            v = sensors.get(key)
+            if key == "liquid.temp":
+                w.set_label(f"Coolant: {v:.1f} °C" if isinstance(v, (int, float)) else "")
+            else:
+                w.set_subtitle(self._rpm_text(v))
+
+    def _set_cooling(self, device, ch, rebuild=False, **kw):
+        if self._building:
+            return
+        self._cooling_cfg(device, ch).update(kw)
+        self.store.save()
+        engine.ensure_running()
+        if rebuild:
+            GLib.idle_add(lambda: (self.rescan(native=False), False)[1])
+
     # ---------- unsupported page ----------
     def _show_unsupported(self, u):
         name = u.openrgb_name or f"{u.usb.manufacturer} {u.usb.product}".strip() or u.usb.ids
@@ -751,7 +843,10 @@ class Window(Adw.ApplicationWindow):
 
     def _poll_engine(self):
         """Show hardware errors reported by the engine (once each)."""
-        errors = engine.read_status().get("errors", {})
+        status = engine.read_status()
+        if self.current == COOLING:
+            self._update_cooling_labels(status.get("sensors", {}))
+        errors = status.get("errors", {})
         for dev_id, msg in errors.items():
             if self._errors_seen.get(dev_id) != msg:
                 d = self._device(dev_id)

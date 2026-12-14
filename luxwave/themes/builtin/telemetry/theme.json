@@ -191,7 +191,7 @@
     },
     {
       "type": "text",
-      "text": "RAM",
+      "text": "PUMP",
       "x": 28,
       "y": 420,
       "size": 24,
@@ -202,8 +202,8 @@
     },
     {
       "type": "text",
-      "text": "{ram.used:.0f}",
-      "x": 424,
+      "text": "{pump.rpm:.0f}",
+      "x": 404,
       "y": 424,
       "size": 46,
       "font": "assets/SpaceGrotesk.ttf",
@@ -214,17 +214,17 @@
     },
     {
       "type": "text",
-      "text": "%",
-      "x": 428,
+      "text": "rpm",
+      "x": 410,
       "y": 424,
-      "size": 24,
+      "size": 20,
       "font": "assets/SpaceGrotesk.ttf",
       "color": "#aab4c3",
       "weight": "bold"
     },
     {
       "type": "bar",
-      "value": "ram.used",
+      "value": "pump.rpm",
       "x": 28,
       "y": 434,
       "w": 424,
@@ -233,13 +233,10 @@
       "gap": 5,
       "corner": 3,
       "min": 0,
-      "max": 100,
+      "max": 3600,
       "color": "accent",
       "track": "#141b26",
-      "smoothing": 0.8,
-      "warn": 80,
-      "danger": 92,
-      "warn_color": "#ffb347"
+      "smoothing": 0.8
     }
   ]
 }

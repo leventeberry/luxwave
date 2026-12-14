@@ -5,7 +5,7 @@
   "author": "LuxWave",
   "version": "1.1",
   "size": 480,
-  "description": "CPU temperature in a ring that heats up with it; load ring inside; GPU, memory and load below.",
+  "description": "CPU temperature in a ring that heats up with it; load ring inside; GPU, coolant and pump below.",
   "background": {
     "color": "#07090d"
   },
@@ -155,29 +155,32 @@
     },
     {
       "type": "text",
-      "text": "RAM",
+      "text": "LIQUID",
       "x": 240,
       "y": 418,
       "size": 17,
       "font": "assets/JetBrainsMono.ttf",
       "color": "#aab4c3",
       "align": "center",
-      "letter_spacing": 2
+      "letter_spacing": 2,
+      "visible_if": "liquid.temp"
     },
     {
       "type": "text",
-      "text": "{ram.used:.0f}%",
+      "text": "{liquid.temp:.0f}°",
       "x": 240,
       "y": 462,
       "size": 40,
       "font": "assets/SpaceGrotesk.ttf",
-      "color": "#eef2f7",
+      "color": "heat",
+      "value": "liquid.temp",
       "weight": "bold",
-      "align": "center"
+      "align": "center",
+      "visible_if": "liquid.temp"
     },
     {
       "type": "text",
-      "text": "LOAD",
+      "text": "PUMP",
       "x": 446,
       "y": 418,
       "size": 17,
@@ -185,19 +188,29 @@
       "color": "#aab4c3",
       "align": "right",
       "letter_spacing": 2,
-      "visible_if": "gpu.load"
+      "visible_if": "pump.rpm"
     },
     {
       "type": "text",
-      "text": "{gpu.load:.0f}%",
-      "x": 446,
+      "text": "{pump.rpm:.0f}",
+      "x": 404,
       "y": 462,
       "size": 40,
       "font": "assets/SpaceGrotesk.ttf",
       "color": "#eef2f7",
       "weight": "bold",
       "align": "right",
-      "visible_if": "gpu.load"
+      "visible_if": "pump.rpm"
+    },
+    {
+      "type": "text",
+      "text": "rpm",
+      "x": 408,
+      "y": 462,
+      "size": 17,
+      "font": "assets/JetBrainsMono.ttf",
+      "color": "#aab4c3",
+      "visible_if": "pump.rpm"
     }
   ]
 }

@@ -9,6 +9,14 @@ When a version ships, "Unreleased" becomes that version and these notes become t
 ## [Unreleased]
 
 ### Added
+- **Fans & pump:** control the Lian Li hub's fan ports and the Galahad II pump from Linux — Quiet, Balanced,
+  Performance (following CPU, GPU or coolant temperature) or a fixed speed. Live fan RPM, pump RPM and coolant
+  temperature. Safe by design: motherboard control stays the default, fans never go below 25 % and the pump below
+  50 %, everything goes to full speed above 90 °C, and LuxWave hands control back to the motherboard when it stops.
+- Screen themes can show coolant temperature, pump speed, fan speeds and CPU clock; Core, Telemetry and Stack now
+  show Liquid and Pump as originally designed.
+
+### Added
 - Menu → Support LuxWave opens GitHub Sponsors; the repo has a Sponsor button.
 
 ## [0.1.1] — installable package
