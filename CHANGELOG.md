@@ -17,6 +17,8 @@ When a version ships, "Unreleased" becomes that version and these notes become t
 - **Device pages:** a live animated drawing of each device in its current look (fans by port, pump ring, Strimer
   cables, motherboard zones, RAM, keyboard, mouse), Lighting / Fans / Settings tabs, and a new color picker
   (hue ring, color slots, swatches, hex code).
+- **AIO screen page:** a big live mirror of your pump screen in a device frame, theme cards with live thumbnails,
+  and brightness / rotation chips.
 
 ### Changed
 - Theme editor: layers have readable names (Clock, CPU temperature, CPU load ring…) instead of codes, and you

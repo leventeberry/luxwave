@@ -763,123 +763,152 @@ class Window(Adw.ApplicationWindow):
     def _accent_rgb(self):
         return tuple(c / 255 for c in hex_to_rgb((self.store.data["global"].get("colors") or ["#a000ff"])[0]))
 
+    def _theme_area(self, theme_getter, size, rotation=0):
+        """A live render of a theme (what the pump shows), drawn at the given size."""
+        from ..themes import Renderer, flat_values
+        stats = self._screen_stats()
+        state = {"rend": None, "id": None}
+
+        def draw(_a, cr, w, h):
+            th = theme_getter()
+            if th is None:
+                return
+            if state["id"] != (th.id, th.folder):
+                if state["rend"]:
+                    state["rend"].close()
+                state["rend"], state["id"] = Renderer(th, self._accent_rgb(), rotation), (th.id, th.folder)
+            side = min(w, h)
+            cr.translate((w - side) / 2, (h - side) / 2)
+            widgets.rounded(cr, 0, 0, side, side, max(6, side * 0.03))
+            cr.clip()
+            vals = flat_values({**stats.values, "hw": engine.read_status().get("sensors", {})})
+            state["rend"].draw(cr, side, vals, time.monotonic())
+        area = Gtk.DrawingArea(content_width=size, content_height=size, halign=Gtk.Align.CENTER)
+        area.set_draw_func(draw)
+        area.add_tick_callback(lambda a, _c: (a.queue_draw(), True)[1])
+        area.connect("unrealize", lambda *_: state["rend"] and state["rend"].close())
+        return area
+
     def _show_screen(self, device):
-        from ..themes import Renderer, flat_values, list_themes
+        from ..themes import get_theme, list_themes
         cfg = self.store.screen(device.id)
         mode = cfg.get("mode") or ("media" if cfg.get("source") else "logo")
-        tv = Adw.ToolbarView()
-        tv.add_top_bar(Adw.HeaderBar(show_title=False))
-        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10,
-                        margin_top=8, margin_bottom=28, margin_start=28, margin_end=28)
-        outer.append(Gtk.Label(label=self._label(device), xalign=0, css_classes=["hero-title"]))
-        outer.append(Gtk.Label(label="Pick a live theme, show your own picture or video, or keep the default logo. "
-                                     "It keeps running after you close this window.",
-                               xalign=0, wrap=True, css_classes=["hero-sub"]))
+        current = cfg.get("theme") or "aurora"
+        acc = "#%02x%02x%02x" % tuple(round(c * 255) for c in self._accent_rgb())
 
-        # mode switcher
-        seg = Gtk.Box(css_classes=["linked"], halign=Gtk.Align.START, margin_top=6)
-        first = None
-        for key, label in (("theme", "Live theme"), ("media", "Picture / GIF / video"), ("logo", "Default logo")):
-            b = Gtk.ToggleButton(label=label, active=(key == mode))
-            if first:
-                b.set_group(first)
-            first = first or b
+        # left: the live mirror in a device frame
+        frame = Gtk.Box(css_classes=["screen-frame"], halign=Gtk.Align.CENTER, valign=Gtk.Align.START)
+        if mode == "theme":
+            frame.append(self._theme_area(lambda: get_theme(current), 460, int(cfg.get("rotation", 0))))
+        elif mode == "media" and cfg.get("source") and os.path.exists(cfg["source"]):
+            ext = os.path.splitext(cfg["source"])[1].lower()
+            if ext in (".gif", ".png", ".jpg", ".jpeg", ".webp", ".bmp"):
+                pic = Gtk.Picture.new_for_filename(cfg["source"])
+            else:
+                pic = Gtk.Video.new_for_filename(cfg["source"])
+                pic.set_autoplay(True)
+                pic.set_loop(True)
+            pic.set_content_fit(Gtk.ContentFit.COVER)
+            pic.set_size_request(460, 460)
+            frame.append(pic)
+        else:
+            lab = Gtk.Label(label="Built-in logo" if mode == "logo" else "Nothing chosen yet", css_classes=["dim"])
+            lab.set_size_request(460, 460)
+            frame.append(lab)
+        leftcol = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        leftcol.append(frame)
+        leftcol.append(Gtk.Label(label="LIVE PREVIEW — what's on your pump right now", xalign=0,
+                                 css_classes=["section-title"]))
+
+        # right: headline, mode, themes, settings
+        right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, hexpand=True)
+        head = Gtk.Label(xalign=0, css_classes=["headline"], use_markup=True)
+        head.set_markup("Your screen, <span font_family='serif' style='italic' weight='normal' "
+                        f"foreground='{acc}'>alive.</span>")
+        right.append(head)
+        seg = Gtk.Box(spacing=6)
+        group = None
+        for key, label in (("theme", "Live theme"), ("media", "Picture / GIF / video"), ("logo", "Logo")):
+            b = Gtk.ToggleButton(label=label, css_classes=["seg-chip"], active=(key == mode))
+            if group:
+                b.set_group(group)
+            group = group or b
             b.connect("toggled", lambda btn, key=key: btn.get_active() and key != mode and self._set_screen(device, mode=key))
             seg.append(b)
-        outer.append(seg)
-
+        right.append(seg)
         if mode == "theme":
-            stats = self._screen_stats()
-            accent = self._accent_rgb()
-            current = cfg.get("theme") or "aurora"
-            outer.append(Gtk.Label(label="THEMES", xalign=0, css_classes=["section-title"]))
-            flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
-                               max_children_per_line=4, min_children_per_line=2, column_spacing=14, row_spacing=14)
-            for th in list_themes():
+            themes = list_themes()
+            right.append(Gtk.Label(label=f"THEMES · {len(themes)}", xalign=0, css_classes=["section-title"]))
+            flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True, max_children_per_line=4,
+                               min_children_per_line=2, column_spacing=12, row_spacing=12)
+            for th in themes:
                 card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6,
                                css_classes=["theme-card"] + (["selected"] if th.id == current else []))
-                rend = Renderer(th, accent)
-                area = Gtk.DrawingArea(content_width=180, content_height=180)
-
-                def draw(_a, cr, w, h, rend=rend):
-                    side = min(w, h)
-                    cr.translate((w - side) / 2, (h - side) / 2)
-                    rend.draw(cr, side, flat_values(stats.values), time.monotonic())
-                area.set_draw_func(draw)
-                area.add_tick_callback(lambda a, _c: (a.queue_draw(), True)[1])
-                pick = Gtk.Button(child=area, css_classes=["flat", "theme-pick"],
+                pick = Gtk.Button(child=self._theme_area(lambda th=th: th, 150), css_classes=["theme-pick"],
                                   tooltip_text=f"Show {th.name} on the screen")
                 pick.connect("clicked", lambda *_, th=th: self._set_screen(device, mode="theme", theme=th.id))
                 card.append(pick)
-                row = Gtk.Box(spacing=6)
-                txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
-                txt.append(Gtk.Label(label=th.name, xalign=0, css_classes=["heading"]))
-                txt.append(Gtk.Label(label=("Built-in" if th.builtin else (th.author or "Your theme")),
-                                     xalign=0, css_classes=["dim-label", "caption"]))
-                row.append(txt)
+                row = Gtk.Box(spacing=4)
+                row.append(Gtk.Label(label=th.name, xalign=0, hexpand=True, ellipsize=3, max_width_chars=12))
+                if th.id == current:
+                    row.append(Gtk.Label(label="● on", css_classes=["mono", "on-tag"]))
                 ed = Gtk.Button(icon_name="document-edit-symbolic", css_classes=["flat", "circular"],
-                                tooltip_text="Edit (built-in themes are copied first)", valign=Gtk.Align.CENTER)
+                                tooltip_text="Edit in Theme studio (built-in themes are copied first)")
                 ed.connect("clicked", lambda *_, th=th: self._edit_theme(device, th))
                 row.append(ed)
                 if not th.builtin:
                     rm = Gtk.Button(icon_name="user-trash-symbolic", css_classes=["flat", "circular"],
-                                    tooltip_text="Delete this theme", valign=Gtk.Align.CENTER)
+                                    tooltip_text="Delete this theme")
                     rm.connect("clicked", lambda *_, th=th: self._delete_theme(device, th))
                     row.append(rm)
                 card.append(row)
                 flow.append(card)
-            outer.append(flow)
-            btns = Gtk.Box(spacing=10, margin_top=8)
-            nb = Gtk.Button(label="New theme", css_classes=["suggested-action", "pill"])
-            nb.connect("clicked", lambda *_: self._edit_theme(device, None))
-            btns.append(nb)
-            ib = Gtk.Button(label="Import theme…", css_classes=["pill"])
-            ib.connect("clicked", lambda *_: self._import_theme(device))
-            btns.append(ib)
-            outer.append(btns)
+            for label, cb in (("＋  New theme", lambda: self._edit_theme(device, None)),
+                              ("⇣  Import", lambda: self._import_theme(device))):
+                b = Gtk.Button(label=label, css_classes=["theme-card", "ghost-card"])
+                b.set_size_request(-1, 196)
+                b.connect("clicked", lambda *_, cb=cb: cb())
+                flow.append(b)
+            right.append(flow)
         elif mode == "media":
-            frame = Gtk.Box(halign=Gtk.Align.CENTER, css_classes=["screen-frame"], margin_top=10)
-            if cfg["source"] and os.path.exists(cfg["source"]):
-                ext = os.path.splitext(cfg["source"])[1].lower()
-                if ext in (".gif", ".png", ".jpg", ".jpeg", ".webp", ".bmp"):
-                    pic = Gtk.Picture.new_for_filename(cfg["source"])
-                else:
-                    pic = Gtk.Video.new_for_filename(cfg["source"])
-                    pic.set_autoplay(True)
-                    pic.set_loop(True)
-                pic.set_content_fit(Gtk.ContentFit.COVER)
-            else:
-                pic = Gtk.Label(label="Nothing chosen yet", css_classes=["dim-label"])
-            pic.set_size_request(280, 280)
-            frame.append(pic)
-            outer.append(frame)
-            pick = Gtk.Button(label="Choose image, GIF or video…", css_classes=["suggested-action", "pill"],
-                              halign=Gtk.Align.START)
-            pick.connect("clicked", lambda *_: self._pick_media(device))
-            outer.append(pick)
-            outer.append(Gtk.Label(label="Square pictures look best. GIFs and videos loop.",
-                                   xalign=0, wrap=True, css_classes=["dim-label"]))
+            b = self._button("Choose image, GIF or video…", lambda: self._pick_media(device), primary=True)
+            b.set_halign(Gtk.Align.START)
+            right.append(b)
+            right.append(Gtk.Label(label="Square pictures look best. GIFs and videos loop.", xalign=0,
+                                   css_classes=["dim"]))
         else:
-            outer.append(Gtk.Label(label="The screen shows its built-in logo.", xalign=0,
-                                   css_classes=["dim-label"], margin_top=10))
-
+            right.append(Gtk.Label(label="The screen shows its built-in logo.", xalign=0, css_classes=["dim"]))
         if mode != "logo":
-            outer.append(Gtk.Label(label="SCREEN", xalign=0, css_classes=["section-title"]))
-            lb = Gtk.ListBox(css_classes=["boxed-list"], selection_mode=Gtk.SelectionMode.NONE)
-            lb.append(self._scale_row("Brightness", "Percent", 10, 100, 5, cfg["brightness"],
-                                      lambda v: self._set_screen(device, rebuild=False, brightness=int(v))))
-            rot = Adw.ComboRow(title="Rotation", subtitle="If your pump is mounted sideways",
-                               model=Gtk.StringList.new(["0°", "90°", "180°", "270°"]))
-            rot.set_selected(int(cfg.get("rotation", 0)) // 90 % 4)
-            rot.connect("notify::selected", lambda r, _p: self._set_screen(device, rebuild=False,
-                                                                           rotation=r.get_selected() * 90))
-            lb.append(rot)
-            outer.append(lb)
-
-        clamp = Adw.Clamp(maximum_size=980, child=outer)
-        tv.set_content(Gtk.ScrolledWindow(child=clamp, vexpand=True))
-        self.content_page.set_child(tv)
-        self.content_page.set_title(self._label(device))
+            settings = Gtk.Grid(column_spacing=16, row_spacing=14, css_classes=["glass"])
+            settings.attach(Gtk.Label(label="Brightness", xalign=0), 0, 0, 1, 1)
+            sc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 10, 100, 5)
+            sc.set_value(cfg["brightness"])
+            sc.set_hexpand(True)
+            sc.set_draw_value(False)
+            sc.connect("value-changed", lambda s: self._set_screen(device, rebuild=False, brightness=int(s.get_value())))
+            settings.attach(sc, 1, 0, 1, 1)
+            settings.attach(Gtk.Label(label="Rotation", xalign=0), 0, 1, 1, 1)
+            rots = Gtk.Box(spacing=6)
+            group = None
+            for deg in (0, 90, 180, 270):
+                b = Gtk.ToggleButton(label=f"{deg}°", css_classes=["seg-chip"], active=int(cfg.get("rotation", 0)) == deg)
+                if group:
+                    b.set_group(group)
+                group = group or b
+                b.connect("toggled", lambda btn, deg=deg: btn.get_active() and self._set_screen(device, rotation=deg))
+                rots.append(b)
+            settings.attach(rots, 1, 1, 1, 1)
+            right.append(settings)
+        row = Gtk.Box(spacing=36)
+        row.append(leftcol)
+        row.append(right)
+        actions = []
+        if mode == "theme":
+            actions.append(self._button("✎ Edit in Theme studio", lambda: self._edit_theme(device, get_theme(current)),
+                                        primary=True))
+        self._set_actions(*actions)
+        self._present(self._page(row))
+        self._set_crumb(self._label(device))
 
     def _edit_theme(self, device, th):
         from ..themes import duplicate_theme, new_theme

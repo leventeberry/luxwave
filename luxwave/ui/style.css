@@ -126,3 +126,8 @@ button.seg-chip:checked { color: #ffffff; border-color: var(--accent-bg-color); 
 .hero .big-number { font-family: "Space Grotesk", sans-serif; font-size: 28px; }
 button.slot-add { background: none; border: 1px dashed alpha(#ffffff, 0.2); color: #8a91a2; }
 entry.mono { font-family: "JetBrains Mono", monospace; border-radius: 10px; }
+
+/* ---------- AIO screen page ---------- */
+.on-tag { color: #7dff8a; font-size: 11px; }
+button.ghost-card { border-style: dashed; color: #8a91a2; background: alpha(#ffffff, 0.015); }
+button.ghost-card:hover { color: #e9ecf3; border-color: alpha(#ffffff, 0.25); }
