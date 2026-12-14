@@ -92,6 +92,14 @@ The user saw the top and bottom fans flash red/green/blue, then turn solid red.
 So the hub **does** take USB color commands; why OpenRGB's writes lit nothing on Linux is still open
 (maybe the `e0 10 62` / `e0 60` steps, or MB Lighting Sync state at the time).
 
+## Fan speed (capture `l14`, not replayed yet)
+- `e0 10 62 XY` per port: X = port bit (`1`,`2`,`4`,`8` for ports 1–4), Y = MB RPM Sync (`1` on, `0` off).
+  L-Connect sends `11 22 44 88` (sync on) or `10 20 40 80` (sync off). Also part of the startup sequence above.
+- `e0 2P 00 DD`: **fan duty for port P+1** (`20`–`23` = ports 1–4), DD = duty in % (`0x28` = 40% gave ~840 RPM,
+  `0x50` = 80% ~1680 RPM; max 2100 RPM for 120 mm SL-INF). While sync is off, L-Connect resends all four every
+  second (its fan curves are computed on the PC from CPU temperature).
+- RPM read-back: feature report returning `e0 04 dd 04 dd …` = Port1/Port2 RPM as u16 BE.
+
 ## Confirmed commands
 
 - **Static color from Linux (2026-12-14):** `lianli/slinf.py` replays L-Connect's start sequence (`e0 50 01`, `e0 10 60 P N`, per channel `e0 3C` colors + `e0 1C` commit, `e0 60 00 01`) with purple → top and bottom fans purple. Confirmed by user.

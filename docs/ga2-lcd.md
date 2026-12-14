@@ -21,11 +21,11 @@ Every message, in both directions:
 |---|---|---|
 | `01 81 00000000` | every 1 s | status request |
 | reply `01 81 00000007 00 00 0d d4 01 20 02` | every 1 s | bytes 2–3 = **pump RPM** (`0x0dd4` = 3540); rest unknown |
-| `01 8b 00000002 00 2f` | every 1 s | 16-bit value, `0x2f` = 47 → probably CPU temperature for the screen |
-| `01 8a 00000002 01 39` | every 1 s | unknown (`0x0139` = 313, sometimes `0x0138`) |
+| `01 8b 00000002 SS DD` | every 1 s | **AIO fan header**: SS = MB-sync flag (seen `00`), DD = duty % from the fan curve (capture `l14`: values match the StdSP curve at the shown CPU temp; earlier guess "CPU temperature" was wrong) |
+| `01 8a 00000002 SS DD` | every 1 s | **pump**: SS = MB-sync flag (`01` = follow motherboard PWM, `00` = L-Connect controls), DD = duty % (PWM(Quiet) ~54–59%, another profile 69%) (capture `l14`) |
 | `01 83 00000013 <19 bytes>` | when the ring setting changes | **ring LED ("Screen LED")** |
 | `01 86 00000000` → replies `01 86 00000032 "N9,01,HS,SQ,CA_II-Vision,V2.01.02E,1.4"`, `01 86 0000011b "Oct 22 2024,10:39:15"` | service start | **device / firmware info** (firmware V2.01.02E, built 2024-10-22) |
-| `01 85 00000014 <20 bytes>` | app start | probably **Fan LED** settings: `03 04 00 ff 00 00 00 … 18` (static, 100%, red, `0x18`=24) |
+| `01 85 00000014 <20 bytes>` | app start, Fan LED tab | **Fan LED** = ARGB fans on the AIO's own fan header (capture `l17`): byte 0 effect (same codes as the ring: `01` Rainbow, `02` Rainbow Morph, `03` Static, …), byte 1 brightness step, byte 2 speed step, bytes 3–5 RGB, byte 18 **LED count** ("RGB LED Loop Number": `0x18`=24, `0x20`=32) |
 | `02 0c` + video-style header, 8-byte payload `04 64 00 00 00 00 00 1e` | app start, brightness change | **screen settings**: payload byte 1 = **brightness %** (confirmed: `0x64` 100, `0x4b` 75, `0x32` 50); bytes 0 (`04`) and 7 (`1e` = 30, maybe fps) unknown. Device echoes it back on IN `0x81` |
 | `02 0d …` | ~150 packets/s | **screen content as H.264 video**, see below |
 
@@ -48,28 +48,31 @@ So to show our own content, Linux has to encode 480×480 Baseline H.264 and send
 
 ## Ring LED (`01 83`, 19-byte payload)
 ```
-idx: 0  1  2  3  4  5  6  7..18
-     00 03 LV 00 RR GG BB 00...      (LV = brightness step)
+idx: 0  1  2  3  4 ........... 15  16  17..18
+     00 FX LV SP RGB1 RGB2 RGB3 RGB4  DIR 00 00
+     FX = effect, LV = brightness step, SP = speed step, DIR = direction
 ```
 | Byte | Seen | Meaning |
 |---|---|---|
 | 0 | `00` | unknown |
-| 1 | `03` | effect (Static Color) — other effects not captured yet |
-| 2 | `04` / `03` / `02` | brightness step: 100% / 75% / 50% |
-| 3 | `00` | unknown |
-| 4–6 | `ff 00 00` red, `00 00 ff` blue | color, R G B (G position assumed, not yet seen non-zero) |
+| 1 | `01` Rainbow, `02` Rainbow Morph, `03` Static Color, `04` Breathing, `05` Runway, `06` Meteor, `07` Ticker Tape, `08` Fluctuation, `09` Transmit, `0a` Colorful Starry Night, `0b` Static Starry Night, `0c` Voice | **effect** (captures `l11`, `l12`; `07`–`0c` matched by click order) |
+| 2 | `04` `03` `02` `01` `00` | brightness step: 100 / 75 / 50 / 25 / 0 % (capture `l16`) |
+| 3 | `04` … `00`; `00` for Static | **speed** step, same scale (`l16`) |
+| 4–15 | e.g. `ff0000 0000ff 00ff00 ffff00` | **up to 4 colors**, R G B each. Static/Breathing use slot 1, Runway 2 slots, Meteor and later effects 4 |
+| 16 | `01` / `00` | **direction** (Rainbow; toggled by the arrows in `l12`) |
 
 Static red: `01 83 00 00 00 13 00 03 04 00 ff 00 00` + 12 zero bytes.
 The ring changes immediately; L-Connect has no Apply step for it.
 
 ## Open questions
-- Other ring effects (Rainbow, Breathing, …) and their speed/direction bytes.
+- Whether `0c` Voice needs audio data.
+- Screen rotation and Theme 1/2 send **no** command (capture `l17`): they only change what L-Connect renders.
 - Whether the `01 86` info request is required before video. The video and polling come from the background service
   (`LConnectService`), not the app. On service start (capture `l08`) it sends only: `01 86` → `02 0c` + `01 85` + `01 83` → video.
   So the minimal sequence to try from Linux is: `02 0c` (screen settings), then `02 0d` frames.
-- Whether a single keyframe stays on screen, or the stream must keep running; whether still images use a different command.
+- Whether a single keyframe stays on screen, or the stream must keep running. Background colors are plain video too
+  (capture `l10`), so all screen content is rendered on the PC.
 - Limits on bitrate / frame size the device accepts.
-- What `01 8a` carries.
 
 ## Confirmed from Linux (2026-12-14)
 - The "bulk" endpoints are really **HID interrupt** endpoints on interface 1. The HID report descriptor has
@@ -80,6 +83,12 @@ The ring changes immediately; L-Connect has no Apply step for it.
 - A brightness test (`02 0c`, now in `luxwave/drivers/ga2lcd_screen.py`): the device **accepts and echoes** it, but switching
   between 5% and 100% made no visible change while the screen showed its built-in Lian Li logo (no video stream).
   Likely theory: brightness only applies to streamed content. Retest once we send our own `02 0d` frames.
+
+## Dual boot: L-Connect hangs after Linux used the LCD (2026-12-14)
+After a Linux session that wrote to the AIO, Windows L-Connect kept polling the LCD (`01 81/8a/8b`) but sent
+**no video**, so style changes did nothing. `Restart-Service LConnectService` hung on "waiting for service to stop".
+Fix (admin PowerShell): `Stop-Process -Name "L-Connect-Service" -Force`; the watcher service restarts it and the
+video stream resumes. Cause unknown; possibly the service waits for a reply that the device no longer sends.
 
 ## Screen streaming confirmed from Linux (2026-12-14)
 `luxwave/drivers/ga2lcd_screen.py`: ffmpeg/libx264 encodes Baseline 480×480 at 24 fps with one slice per frame and
