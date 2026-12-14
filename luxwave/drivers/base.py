@@ -137,7 +137,7 @@ class Device:
         self.apply(State(effect="static", colors=["#ffffff"], brightness=100))
 
 
-BREATH_PERIOD = [8.0, 6.0, 4.0, 3.0, 2.0]   # seconds per breath, speed 0..4
+BREATH_PERIOD = [10.0, 8.0, 6.5, 5.0, 4.0]  # seconds per breath, speed 0..4 (fastest = calm 4 s)
 CYCLE_PERIOD = [24.0, 16.0, 10.0, 6.0, 3.5]  # seconds per full hue cycle
 
 

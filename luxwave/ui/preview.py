@@ -44,8 +44,11 @@ def draw(cr, w, h, t, effect, colors, speed=2, brightness=100, radius=14):
         cr.set_source_rgb(r * k, g * k, b * k)
         cr.paint()
     elif effect == "breathing":
-        a = 0.12 + 0.88 * (0.5 + 0.5 * math.sin(tt * 2.2))
-        r, g, b = cols[int(tt / 2.85) % len(cols)]
+        from ..drivers.base import BREATH_PERIOD
+        period = BREATH_PERIOD[max(0, min(4, speed))]   # same timing as the real LEDs
+        ph = (t % period) / period
+        a = 0.06 + 0.94 * (1 - math.cos(2 * math.pi * ph)) / 2
+        r, g, b = cols[int(t / period) % len(cols)]
         cr.set_source_rgb(r * k * a, g * k * a, b * k * a)
         cr.paint()
     elif effect in ("rainbow", "neon", "tunnel", "staggered", "color_ring"):
