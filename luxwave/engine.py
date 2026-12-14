@@ -74,6 +74,12 @@ def read_status():
         return {}
 
 
+def cooling_devices(devices, data):
+    """Devices whose fans/pump the engine drives. Experimental drivers only once their owner opted in."""
+    ok = set(data.get("experimental_ok", []))
+    return [d for d in devices if d.cooling and (d.status == "verified" or d.id in ok)]
+
+
 class Engine:
     def __init__(self):
         os.makedirs(DIR, exist_ok=True)
@@ -146,13 +152,15 @@ class Engine:
         store = Store()
         for d in self.devices:
             store.load_options(d)
-            if not d.lighting:
+            if d.screen:
                 if d.id not in self.players:
                     self.players[d.id] = ScreenPlayer(d, self._screen_error)
                 cfg = store.screen(d.id)
                 if cfg.get("mode") in ("theme", "stats") and not cfg.get("accent"):
                     cfg["accent"] = (store.data["global"].get("colors") or ["#a000ff"])[0]
                 self.players[d.id].load(cfg)
+                continue
+            if not d.lighting:          # fans-only hub
                 continue
             st = store.state_for(d.id)
             st.effect = d.pick_effect(st.effect)
@@ -251,17 +259,26 @@ class Engine:
         from .themes import flat_values
         stats, smooth = Stats(), Smoother()
         self.duties, sent, last_send = {}, {}, {}
+        self.touched = set()
         while not self.stop:
             time.sleep(1.0)
-            cfg = Store().data.get("cooling", {})
-            for d in [d for d in self.native if d.cooling]:
+            data = Store().data
+            cfg = data.get("cooling", {})
+            active = cooling_devices(self.native, data)
+            for d in [d for d in self.native if d.id in self.touched and d not in active]:
+                self._release(d)                      # experimental control was just turned off
+                for ch in d.cooling:
+                    sent.pop(f"{d.id}/{ch}", None)
+                    self.duties.pop(f"{d.id}/{ch}", None)
+            for d in active:
                 try:
                     HARDWARE.update(d.read_cooling())
                     self.errors.pop(f"{d.id}:cooling", None)
                 except Exception as e:
                     self.errors[f"{d.id}:cooling"] = f"fan/pump reading: {e}"
             values = {**flat_values(stats.values), **HARDWARE}
-            for d in [d for d in self.native if d.cooling]:
+            for d in active:
+                self.touched.add(d.id)
                 for ch, (_label, kind, _sensor) in d.cooling.items():
                     key = f"{d.id}/{ch}"
                     want = smooth(key, target(kind, cfg.get(d.id, {}).get(ch, {}), values))
@@ -277,13 +294,18 @@ class Engine:
             self._write_status()
         stats.stop()
 
+    def _release(self, d):
+        for ch in d.cooling:
+            try:
+                d.set_cooling(ch, None)       # back to the motherboard
+            except Exception:
+                pass
+        self.touched.discard(d.id)
+
     def _release_cooling(self):
         for d in [d for d in self.native if d.cooling]:
-            for ch in d.cooling:
-                try:
-                    d.set_cooling(ch, None)       # back to the motherboard
-                except Exception:
-                    pass
+            if d.id in getattr(self, "touched", ()) or d.status == "verified":
+                self._release(d)
 
     def shutdown(self):
         self._release_cooling()

@@ -48,8 +48,9 @@ def fake_hid(monkeypatch):
 
 def test_registry_ids_are_unique_and_matchable():
     assert len({D.driver for D in DRIVERS}) == len(DRIVERS)
+    from luxwave.drivers.base import Device
     for D in DRIVERS:
-        assert D.usb_id and D.name and D.vendor
+        assert (D.usb_id or D.match.__func__ is not Device.match.__func__) and D.name and D.vendor
 
 
 # ---- MSI 761 ------------------------------------------------------------------------------------

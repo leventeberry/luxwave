@@ -223,7 +223,7 @@ class Window(Adw.ApplicationWindow):
         logo.append(Gtk.Label(label=APP_NAME))
         self.rail.append(logo)
         self._nav_buttons = []
-        has_screen = any(not d.lighting for d in self.devices)
+        has_screen = any(d.screen for d in self.devices)
         has_cooling = any(d.cooling for d in self.devices)
         for key, title, glyph in NAV:
             if (key == COOLING and not has_cooling) or (key == "screen" and not has_screen):
@@ -307,13 +307,17 @@ class Window(Adw.ApplicationWindow):
     def _select(self, key):
         """Open a page: console, lighting (ALL), cooling, screen, a device id, or unsupported:<i>."""
         if key == "screen":
-            screens = [d for d in self.devices if not d.lighting]
+            screens = [d for d in self.devices if d.screen]
             key = screens[0].id if screens else "console"
         if key not in ("console", ALL, COOLING) and not key.startswith("unsupported:") and self._device(key) is None:
             key = "console"
+        dev = self._device(key)
+        if dev is not None and not dev.lighting and not dev.screen:      # a fans-only hub
+            self._cool_sel = f"{dev.id}/{next(iter(dev.cooling))}"
+            key = COOLING
         self.current = key
         for b in getattr(self, "_nav_buttons", []):
-            on = b.key == key or (b.key == "screen" and self._device(key) is not None and not self._device(key).lighting)
+            on = b.key == key or (b.key == "screen" and self._device(key) is not None and self._device(key).screen)
             (b.add_css_class if on else b.remove_css_class)("on")
         self._set_actions()
         if key == "console":
@@ -324,7 +328,7 @@ class Window(Adw.ApplicationWindow):
             self._show_cooling()
         else:
             dev = None if key == ALL else self._device(key)
-            if dev is not None and not dev.lighting:
+            if dev is not None and dev.screen:
                 self._show_screen(dev)
             else:
                 self._show_lighting(dev)
@@ -354,7 +358,11 @@ class Window(Adw.ApplicationWindow):
         sensors = engine.read_status().get("sensors", {})
         nodes = []
         for d in self.devices:
-            if not d.lighting:
+            if not d.lighting and not d.screen:          # fans-only hub
+                tag = "" if d.status == "verified" else " · experimental"
+                nodes.append({"id": d.id, "title": self._label(d), "colors": None, "sub": f"fans{tag}"})
+                continue
+            if d.screen:
                 sc = self.store.screen(d.id)
                 nodes.append({"id": d.id, "title": self._label(d), "colors": None,
                               "sub": f"theme · {sc.get('theme')}" if sc.get("mode") == "theme" else sc.get("mode", "logo")})
@@ -723,9 +731,15 @@ class Window(Adw.ApplicationWindow):
         ids = device.usb.ids if device.usb else device.vidpid
         where = f"USB {ids}" if ids else device.describe()
         dl.append(Adw.ActionRow(title="Hardware", subtitle=f"{device.vendor}  ·  {where}", use_markup=False))
-        dl.append(Adw.ActionRow(title="Support level", use_markup=False,
-                                subtitle="Verified on real hardware" if device.status == "verified"
-                                else "Experimental — please report how it works"))
+        level = Adw.ActionRow(title="Support level", use_markup=False,
+                              subtitle="Verified on real hardware" if device.status == "verified"
+                              else "Experimental — please report how it works")
+        if device.status != "verified":
+            b = self._button("Report how it worked", lambda *_: self.open_url(
+                report.device_report_url(device, self.devices)))
+            b.set_valign(Gtk.Align.CENTER)
+            level.add_suffix(b)
+        dl.append(level)
         box.append(dl)
         return box
 
@@ -990,8 +1004,11 @@ class Window(Adw.ApplicationWindow):
         tabs = Gtk.Box(spacing=6, margin_top=6)
         group = None
         sensors = engine.read_status().get("sensors", {})
-        for (_d, _ch, label, _kind, sensor), key in zip(chans, keys):
+        several = len({d.id for d, _ch, _l, kind, _s in chans if kind == "fan"}) > 1
+        for (cd, _ch, label, kind, sensor), key in zip(chans, keys):
             rpm = sensors.get(sensor)
+            if several and kind == "fan":                 # two hubs both have a "Port 1"
+                label = f"{self._label(cd)} · {label.replace(' fans', '')}"
             b = Gtk.ToggleButton(label=f"{label}" + (f"  ·  {rpm:,} rpm" if rpm else ""), css_classes=["tab"],
                                  active=key == self._cool_sel)
             if group:
@@ -1010,7 +1027,10 @@ class Window(Adw.ApplicationWindow):
         floor = cooling.PUMP_FLOOR if kind == "pump" else cooling.FAN_FLOOR
 
         left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, css_classes=["glass"], hexpand=True)
-        bar = Gtk.Box(spacing=6)
+        locked = d.status != "verified" and not self._experimental_ok(d)
+        if d.status != "verified":
+            left.append(self._experimental_banner(d, locked))
+        bar = Gtk.Box(spacing=6, sensitive=not locked)
         group = None
         for m in cooling.MODES:
             b = Gtk.ToggleButton(label=MODE_LABELS[m].replace(" (default)", ""), css_classes=["seg-chip"], active=m == mode)
@@ -1030,7 +1050,7 @@ class Window(Adw.ApplicationWindow):
         left.append(bar)
         self.curve = widgets.CurveEditor(lambda change: self._curve_changed(d, ch, kind, change), self._accent_rgb())
         self.curve.floor, self.curve.emergency = floor, cooling.EMERGENCY_C
-        self.curve.disabled = mode == "motherboard"
+        self.curve.disabled = mode == "motherboard" or locked
         self.curve.fixed = int(cfg.get("duty", 60)) if mode == "fixed" else None
         self.curve.points = [tuple(p) for p in cooling.points(kind, cfg)]
         left.append(self.curve)
@@ -1067,9 +1087,46 @@ class Window(Adw.ApplicationWindow):
         row.append(left)
         row.append(right)
         self._set_actions(self._button("Hand all back to motherboard", self._cooling_release_all))
-        self._present(self._page(head, tabs, row))
+        strip = Gtk.ScrolledWindow(child=tabs, vscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True,
+                                   hscrollbar_policy=Gtk.PolicyType.AUTOMATIC)   # many ports with two hubs
+        self._present(self._page(head, strip, row))
         self._set_crumb("Fans & pump")
         self._update_cooling_live(engine.read_status())
+
+    def _experimental_ok(self, d):
+        return d.id in self.store.data.get("experimental_ok", [])
+
+    def _experimental_banner(self, d, locked):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, css_classes=["tile"])
+        box.append(Gtk.Label(label="EXPERIMENTAL", xalign=0, css_classes=["section-title"], margin_top=0))
+        text = (f"LuxWave hasn't been tested on the {d.vendor} yet. "
+                + (f"{d.credit}. " if d.credit else "")
+                + ("Until you turn it on, LuxWave leaves this hub alone and your motherboard stays in control."
+                   if locked else "Fans still never go below the safety floor, go to full speed when it's hot, "
+                   "and go back to the motherboard when LuxWave stops. Please report how it worked!"))
+        box.append(Gtk.Label(label=text, xalign=0, wrap=True, css_classes=["dim"]))
+        row = Gtk.Box(spacing=8)
+        if locked:
+            row.append(self._button("Turn on experimental fan control", lambda *_: self._set_experimental(d, True),
+                                    primary=True))
+        else:
+            row.append(self._button("Report how it worked", lambda *_: self.open_url(
+                report.device_report_url(d, self.devices)), primary=True))
+            row.append(self._button("Turn off", lambda *_: self._set_experimental(d, False)))
+        box.append(row)
+        return box
+
+    def _set_experimental(self, d, on):
+        ok = [i for i in self.store.data.get("experimental_ok", []) if i != d.id]
+        if on:
+            ok.append(d.id)
+        else:
+            for ch in d.cooling:                      # the engine hands these back to the motherboard
+                self._cooling_cfg(d, ch)["mode"] = "motherboard"
+        self.store.data["experimental_ok"] = ok
+        self.store.save()
+        engine.ensure_running()
+        self._show_cooling()
 
     def _pick_channel(self, key):
         self._cool_sel = key

@@ -120,6 +120,7 @@ Theme format: [docs/SCREEN-THEMES.md](docs/SCREEN-THEMES.md).
 | Lian Li Galahad II LCD — pump ring (`0416:7395`) | native | **11 hardware effects**, up to 4 colors |
 | Lian Li Galahad II LCD — **pump** | native | **pump speed curves, live RPM, coolant temperature** |
 | Lian Li Galahad II LCD — **480×480 screen** | native | live themes, pictures, GIFs, video |
+| Lian Li Uni Hub SL, AL, SL V2, AL V2 (`0cf2:a100`, `a101`, `a103`–`a105`) | OpenRGB + native | lighting via OpenRGB · **fan control: experimental** (commands from [uni-sync](https://github.com/EightB1ts/uni-sync)) — please report! |
 | MSI Mystic Light "761" boards (`0db0:0076`), incl. onboard LEDs | native | hardware effects (tested on MS-7E49) |
 | Keyboards, mice, RAM, GPUs, … | via [OpenRGB](https://openrgb.org) | whatever OpenRGB supports |
 
@@ -194,13 +195,15 @@ LuxWave's developer can't own every device, so **the person who asks is the test
 
 1. **Already supported by OpenRGB?** Then it works today — just install OpenRGB and LuxWave picks it up.
 2. **A close relative of a supported device?** It often needs only small changes. These ship marked
-   **experimental** until someone confirms they work.
+   **experimental** until someone confirms they work: you'll see an *Experimental* badge and a
+   **Report how it worked** button that opens a ready-to-send GitHub issue.
 3. **Something new?** If you also have Windows, record what the vendor's app sends (about 15 minutes —
    [docs/CAPTURING.md](docs/CAPTURING.md)) and attach it to your request. We decode it, send you a test
    version, and you tell us what happens. A couple of rounds usually gets it working.
 
-Test drivers only ever send lighting commands — never firmware updates or writes to the device's memory —
-so trying one can't damage your hardware. Requests with the most 👍 get looked at first.
+Test drivers never send firmware updates or write to the device's memory. Experimental **fan control** is
+off until you turn it on for that device, and then keeps the same safety rules as everything else
+(speed floors, full speed above 90 °C, hand-back to the motherboard). Requests with the most 👍 get looked at first.
 
 ## Getting help
 

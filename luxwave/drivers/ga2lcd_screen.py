@@ -85,6 +85,7 @@ class GalahadScreen(Device):
     icon = "video-display-symbolic"
     status = "verified"
     lighting = False
+    screen = True
     effects = []
 
     @classmethod

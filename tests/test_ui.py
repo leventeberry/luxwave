@@ -12,7 +12,7 @@ from gi.repository import Adw  # noqa: E402
 
 from conftest import usb  # noqa: E402
 from luxwave.detect import Unsupported  # noqa: E402
-from luxwave.drivers import ga2lcd, ga2lcd_screen, msi761, slinf, strimer  # noqa: E402
+from luxwave.drivers import ga2lcd, ga2lcd_screen, msi761, slinf, strimer, unihub  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -21,7 +21,7 @@ def window():
     Adw.init()
     devices = [slinf.SLInfinity(usb(0x0CF2, 0xA102)), msi761.MSI761(usb(0x0DB0, 0x0076), {}),
                ga2lcd.GalahadLCD(usb(0x0416, 0x7395)), ga2lcd_screen.GalahadScreen(usb(0x0416, 0x7395)),
-               strimer.StrimerWireless(usb(0x0416, 0x8040))]
+               strimer.StrimerWireless(usb(0x0416, 0x8040)), unihub.UniHubFans(usb(0x0CF2, 0xA103))]
     unsupported = [Unsupported(usb(0x1B1C, 0x1234), "Possible RGB controller")]
     mp = pytest.MonkeyPatch()
     mp.setattr(W, "scan", lambda: (list(devices), list(unsupported), {"name": "Test board"}))
@@ -44,7 +44,8 @@ def test_every_page_builds(window):
     keys = ["console", W.ALL, W.COOLING] + [d.id for d in win.devices] + ["unsupported:0"]
     for key in keys:
         win._select(key)
-        assert win.current == key
+        fans_only = win._device(key) is not None and not win._device(key).lighting and not win._device(key).screen
+        assert win.current == (W.COOLING if fans_only else key)
         assert win.content_page.get_child() is not None
 
 
@@ -67,6 +68,21 @@ def test_look_change_on_screen_page_keeps_screen_page(window, fresh_state):
     win._change(None, effect="rainbow")      # e.g. from another window; used to crash rebuilding a lighting page
     win._rebuild()
     assert win.current == screen.id
+
+
+def test_experimental_hub_needs_opt_in(window, fresh_state):
+    W, win = window
+    hub = next(d for d in win.devices if d.driver == "unihub")
+    win._select(hub.id)                                  # a fans-only hub opens Fans & pump on its first port
+    assert win.current == W.COOLING and win._cool_sel == f"{hub.id}/1"
+    assert not win._experimental_ok(hub)
+    win._set_experimental(hub, True)
+    assert win._experimental_ok(hub)
+    win._cooling_cfg(hub, "1")["mode"] = "quiet"
+    win._set_experimental(hub, False)                    # turning it off hands every port back
+    assert not win._experimental_ok(hub)
+    assert all(win._cooling_cfg(hub, ch)["mode"] == "motherboard" for ch in hub.cooling)
+    win._console_nodes()
 
 
 def test_menu_dialogs_open(window):

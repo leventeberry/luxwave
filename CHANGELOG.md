@@ -8,6 +8,19 @@ When a version ships, "Unreleased" becomes that version and these notes become t
 
 ## [Unreleased]
 
+### Added
+- **Experimental fan control for the Lian Li Uni Hub SL, AL, SL V2, AL V2 and SL V2 v0.5** (lighting for these
+  already works through OpenRGB). The commands come from [uni-sync](https://github.com/EightB1ts/uni-sync).
+  LuxWave leaves these hubs alone until you turn experimental control on, on the Fans & pump page.
+- **Report how it worked:** experimental devices get a button that opens a prefilled GitHub issue
+  (no serial numbers or personal data).
+
+### Fixed
+- **Fan hand-back on hub ports 2–4:** LuxWave sent the wrong "follow the motherboard" byte for ports 2–4
+  (only port 1 was right), so those fans could keep their last speed after LuxWave let go.
+- The app no longer crashes if the lighting look changes while the AIO screen page is open.
+- Fans & pump: with two fan hubs, tabs are named after their hub, and the tab row scrolls instead of widening the window.
+
 ## [0.2.0] — fans, curves and a whole new look
 
 ### Fans & pump (new)

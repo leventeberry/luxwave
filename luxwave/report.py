@@ -63,3 +63,29 @@ def help_url(kind, title, text):
         return f"{REPO}/discussions/new?{q}"
     q = urllib.parse.urlencode({"title": title, "body": text, "labels": "bug"})
     return f"{REPO}/issues/new?{q}"
+
+
+def device_report_url(device, devices=()):
+    """'How did it work?' for an experimental device: a prefilled issue, nothing sent until submitted."""
+    ids = device.usb.ids if device.usb else (device.vidpid or "?")
+    checks = ["- [ ] LuxWave found the device"]
+    if device.lighting:
+        checks += ["- [ ] Colors are right", "- [ ] Effects look right (which ones didn't?)"]
+    if device.cooling:
+        checks += ["- [ ] Fixed 100% speeds the fans up, Fixed 30% slows them down",
+                   "- [ ] A curve (e.g. Quiet) follows the temperature",
+                   "- [ ] \"Hand all back to motherboard\" gives the speed back to the motherboard"]
+    text = "\n".join([
+        f"### Device report: {device.vendor or device.name} (`{ids}`)",
+        "",
+        f"- Driver: `{device.driver}` ({device.status})" + (f" — {device.credit}" if device.credit else ""),
+        system_info(devices),
+        "",
+        "**What worked?** (tick what did)",
+        *checks,
+        "",
+        "**What didn't, or looked wrong?**",
+        "",
+    ])
+    q = urllib.parse.urlencode({"title": f"Device report: {device.vendor or device.name} ({ids})", "body": text})
+    return f"{REPO}/issues/new?{q}"

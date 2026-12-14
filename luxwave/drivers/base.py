@@ -124,7 +124,9 @@ class Device:
     openrgb_detectors: list = []   # OpenRGB detectors to switch off when this driver is active
     planned: list = []             # effects being decoded for this device (shown as "coming soon")
     soft_effects: list = []        # effects LuxWave animates itself (frame() ~30x/s from the engine)
-    lighting = True                # False for non-light devices (e.g. an LCD screen)
+    lighting = True                # False for non-light devices (an LCD screen, a fans-only hub)
+    screen = False                 # True for an AIO LCD screen (gets the AIO screen page)
+    credit = ""                    # where an experimental driver's protocol came from
     preset_colors: set = set()     # effects that ignore the chosen colors (built into the device)
     previews: dict = {}            # effect -> preview to draw instead of the standard one (from captures)
     cooling: dict = {}             # channel -> (label, "fan" | "pump", sensor key for its RPM)
