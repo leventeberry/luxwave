@@ -8,6 +8,12 @@ When a version ships, "Unreleased" becomes that version and these notes become t
 
 ## [Unreleased]
 
+## [0.1.1] — installable package
+
+### Added
+- LuxWave installs like a normal app: a `luxwave` command, launcher entry, icon and udev rules.
+- Arch Linux (AUR) package: `yay -S luxwave`.
+
 ## [0.1.0] — first public beta
 
 ### Lighting
@@ -41,5 +47,6 @@ When a version ships, "Unreleased" becomes that version and these notes become t
 - Motherboard and fan hub use Linux's standard HID driver (hidraw) on every distro.
 - 120 automated tests, run on Arch, Ubuntu 24.04, Debian 13 and Fedora for every change.
 
-[Unreleased]: https://github.com/leventeberry/luxwave/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/leventeberry/luxwave/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/leventeberry/luxwave/releases/tag/v0.1.1
 [0.1.0]: https://github.com/leventeberry/luxwave/releases/tag/v0.1.0

@@ -1,0 +1,10 @@
+post_install() {
+  udevadm control --reload 2>/dev/null
+  udevadm trigger --subsystem-match=hidraw --subsystem-match=usb 2>/dev/null
+  echo ">>> LuxWave: lighting devices are now accessible (unplug/replug or reboot if one isn't)."
+  echo ">>> Install 'openrgb' too for keyboards, mice and RAM. Start it from your app menu: LuxWave."
+}
+
+post_upgrade() {
+  udevadm control --reload 2>/dev/null
+}

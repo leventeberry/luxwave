@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=LuxWave
+GenericName=RGB Lighting
+Comment=Control your PC's RGB lighting and AIO screen
+Exec=luxwave
+Icon=io.github.leventeberry.Luxwave
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=rgb;lighting;led;fans;aio;lcd;openrgb;lian li;
+StartupWMClass=io.github.leventeberry.Luxwave

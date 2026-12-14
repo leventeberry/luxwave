@@ -1,0 +1,80 @@
+name: Packages
+
+# Builds the .deb/.rpm on the distro each is for, installs it there and runs it; builds the PyPI wheel + sdist.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  distro:
+    name: package (${{ matrix.distro }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { distro: ubuntu-24.04, image: "ubuntu:24.04", kind: deb }
+          - { distro: debian-13, image: "debian:trixie", kind: deb }
+          - { distro: fedora, image: "fedora:latest", kind: rpm }
+    container: ${{ matrix.image }}
+    steps:
+      - name: Build tools
+        run: |
+          if [ "${{ matrix.kind }}" = deb ]; then
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update && apt-get install -y --no-install-recommends python3 python3-pip python3-venv git ca-certificates dpkg-dev
+          else
+            dnf install -y rpm-build python3-devel python3-pip python3-setuptools git
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          if [ "${{ matrix.kind }}" = deb ]; then
+            packaging/deb/build.sh
+          else
+            ver=$(rpmspec -q --qf '%{version}\n' packaging/rpm/luxwave.spec | head -1)
+            mkdir -p ~/rpmbuild/SOURCES dist
+            git archive --format=tar.gz --prefix="luxwave-$ver/" -o ~/rpmbuild/SOURCES/luxwave-$ver.tar.gz HEAD
+            rpmbuild -bb packaging/rpm/luxwave.spec
+            cp ~/rpmbuild/RPMS/*/luxwave-*.rpm dist/
+          fi
+          ls -l dist
+      - name: Install it and run it
+        run: |
+          if [ "${{ matrix.kind }}" = deb ]; then
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get install -y ./dist/*.deb
+          else
+            dnf install -y ./dist/*.rpm
+          fi
+          luxwave detect
+          cd /usr/lib/luxwave && python3 -c "import luxwave.themes as t, luxwave.drivers as d; assert len(t.list_themes()) >= 5 and d.DRIVERS; print('ok')"
+          test -f /usr/lib/udev/rules.d/60-luxwave.rules && test -f /usr/share/applications/io.github.leventeberry.Luxwave.desktop
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: luxwave-${{ matrix.distro }}
+          path: dist/*
+
+  pypi:
+    name: package (pypi)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build wheel and sdist
+        run: |
+          python3 -m pip install --user build twine
+          python3 -m build
+          python3 -m twine check dist/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: luxwave-pypi
+          path: dist/*

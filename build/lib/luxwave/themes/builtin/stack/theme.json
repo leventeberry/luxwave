@@ -1,0 +1,121 @@
+{
+  "format": 1,
+  "id": "stack",
+  "name": "Stack",
+  "author": "LuxWave",
+  "version": "1.1",
+  "size": 480,
+  "description": "A big stacked clock — hour in white, minutes in your lighting color — with temperatures below.",
+  "background": {
+    "color": "#07090d"
+  },
+  "elements": [
+    {
+      "type": "text",
+      "text": "{date:%A %d %B|upper}",
+      "x": 32,
+      "y": 48,
+      "size": 20,
+      "font": "assets/JetBrainsMono.ttf",
+      "color": "#aab4c3",
+      "letter_spacing": 1.5
+    },
+    {
+      "type": "circle",
+      "x": 444,
+      "y": 41,
+      "radius": 6,
+      "color": "accent",
+      "pulse": {
+        "speed": 0.5,
+        "amount": 0.7
+      }
+    },
+    {
+      "type": "text",
+      "text": "{time:%H}",
+      "x": 31,
+      "y": 226,
+      "size": 172,
+      "font": "assets/SpaceGrotesk.ttf",
+      "color": "#eef2f7",
+      "weight": "bold",
+      "letter_spacing": -8
+    },
+    {
+      "type": "text",
+      "text": "{time:%M}",
+      "x": 31,
+      "y": 374,
+      "size": 172,
+      "font": "assets/SpaceGrotesk.ttf",
+      "color": "accent",
+      "weight": "bold",
+      "letter_spacing": -8
+    },
+    {
+      "type": "text",
+      "text": "CPU",
+      "x": 32,
+      "y": 420,
+      "size": 17,
+      "font": "assets/JetBrainsMono.ttf",
+      "color": "#aab4c3",
+      "letter_spacing": 2
+    },
+    {
+      "type": "text",
+      "text": "{cpu.temp:.0f}°",
+      "x": 32,
+      "y": 460,
+      "size": 36,
+      "font": "assets/SpaceGrotesk.ttf",
+      "color": "heat",
+      "value": "cpu.temp",
+      "weight": "bold"
+    },
+    {
+      "type": "text",
+      "text": "GPU",
+      "x": 186,
+      "y": 420,
+      "size": 17,
+      "font": "assets/JetBrainsMono.ttf",
+      "color": "#aab4c3",
+      "letter_spacing": 2,
+      "visible_if": "gpu.temp"
+    },
+    {
+      "type": "text",
+      "text": "{gpu.temp:.0f}°",
+      "x": 186,
+      "y": 460,
+      "size": 36,
+      "font": "assets/SpaceGrotesk.ttf",
+      "color": "heat",
+      "value": "gpu.temp",
+      "weight": "bold",
+      "visible_if": "gpu.temp"
+    },
+    {
+      "type": "text",
+      "text": "RAM",
+      "x": 340,
+      "y": 420,
+      "size": 17,
+      "font": "assets/JetBrainsMono.ttf",
+      "color": "#aab4c3",
+      "letter_spacing": 2
+    },
+    {
+      "type": "text",
+      "text": "{ram.used:.0f}%",
+      "x": 340,
+      "y": 460,
+      "size": 36,
+      "font": "assets/SpaceGrotesk.ttf",
+      "color": "#eef2f7",
+      "weight": "bold"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.leventeberry.Luxwave</id>
+  <name>LuxWave</name>
+  <summary>RGB lighting and AIO screen control</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <description>
+    <p>One app for your PC's fans, motherboard, AIO cooler, cables, RAM, keyboard and mouse lighting, plus live
+    themes for AIO cooler screens with a drag-and-drop theme editor.</p>
+    <p>Native drivers for Lian Li and MSI hardware, and everything OpenRGB supports through a built-in bridge.</p>
+  </description>
+  <launchable type="desktop-id">io.github.leventeberry.Luxwave.desktop</launchable>
+  <url type="homepage">https://github.com/leventeberry/luxwave</url>
+  <url type="bugtracker">https://github.com/leventeberry/luxwave/issues</url>
+  <categories><category>Settings</category><category>HardwareSettings</category></categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.1" date="2026-12-14"/>
+    <release version="0.1.0" date="2026-12-14"/>
+  </releases>
+</component>
