@@ -8,6 +8,10 @@ When a version ships, "Unreleased" becomes that version and these notes become t
 
 ## [Unreleased]
 
+### Added
+- "How device support works" in the README, a step-by-step USB capture guide (docs/CAPTURING.md), and a
+  device request form that asks for what's needed up front.
+
 ### Fixed
 - Motherboard and fan hub always use Linux's standard HID driver (hidraw), on every distro and with the
   newest hidapi. Before, installs that got hidapi from pip used libusb, which takes the device away from the kernel.

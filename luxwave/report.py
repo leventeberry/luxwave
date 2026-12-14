@@ -25,7 +25,7 @@ def build(unsupported, board):
         "",
         "What does this device light up? (fans, strips, keyboard…): ",
         "",
-        "_If you also use Windows, USB captures of the vendor app make support much faster — see docs/WINDOWS-TODO.md._",
+        "_If you also use Windows, USB captures of the vendor app make support much faster — see docs/CAPTURING.md._",
     ]
     return "\n".join(lines)
 
