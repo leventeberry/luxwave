@@ -80,3 +80,9 @@ The ring changes immediately; L-Connect has no Apply step for it.
 - `tools/ga2_screen.py <pct>` (`02 0c` brightness): the device **accepts and echoes** it, but switching
   between 5% and 100% made no visible change while the screen showed its built-in Lian Li logo (no video stream).
   Likely theory: brightness only applies to streamed content. Retest once we send our own `02 0d` frames.
+
+## Screen streaming confirmed from Linux (2026-12-14)
+`luxwave/drivers/ga2lcd_screen.py`: ffmpeg/libx264 encodes Baseline 480×480 at 24 fps with one slice per frame and
+a keyframe every second. Access units are split into `02 0d` chunks of up to 1013 bytes and written as
+1024-byte HID reports to hidraw. One `02 0c` settings report goes first. **No `01 86` handshake was needed.**
+A 20 s test pattern played smoothly (confirmed by user). The engine's `ScreenPlayer` loops the clip continuously.

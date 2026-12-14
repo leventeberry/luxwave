@@ -19,6 +19,8 @@ def main():
         store = Store()
         for d in devices:
             store.load_options(d)
+            if cmd == "apply" and not d.lighting:
+                continue   # screens need the engine (continuous stream)
             if cmd == "detect":
                 print(f"{d.status:12} {d.id:24} {d.name} — {d.vendor}")
                 continue

@@ -104,9 +104,9 @@ def scan():
     devices, unsupported = [], []
     known = openrgb_known()
     for u in usb_devices():
-        drv = next((D for D in DRIVERS if D.match(u, b)), None)
-        if drv:
-            devices.append(drv(u, b))
+        drivers = [D for D in DRIVERS if D.match(u, b)]   # one USB device can be several (ring + screen)
+        if drivers:
+            devices.extend(D(u, b) for D in drivers)
             continue
         name = known.get(u.ids)
         if u.ids in IGNORE:

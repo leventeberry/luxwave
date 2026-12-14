@@ -59,6 +59,12 @@ class Store:
     def set_label(self, dev_id, text):
         self._dev(dev_id)["label"] = text
 
+    def screen(self, dev_id):
+        return dict({"source": "", "brightness": 100}, **self._dev(dev_id).get("screen", {}))
+
+    def set_screen(self, dev_id, **kw):
+        self._dev(dev_id).setdefault("screen", {}).update(kw)
+
     def load_options(self, device):
         device.options.update(self._dev(device.id).get("options", {}))
 

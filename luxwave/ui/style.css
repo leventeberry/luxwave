@@ -121,3 +121,15 @@ window, .background {
   background: rgba(120, 160, 255, 0.18);
   color: #9db8ff;
 }
+
+.screen-frame {
+  border-radius: 28px;
+  padding: 10px;
+  background: #050507;
+  border: 3px solid #23252e;
+  box-shadow: 0 0 30px alpha(var(--accent-bg-color), 0.35);
+}
+
+.screen-frame > * {
+  border-radius: 20px;
+}

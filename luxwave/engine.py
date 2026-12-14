@@ -89,6 +89,7 @@ class Engine:
         self.anim = {}         # device id -> (device, state) for soft effects
         self.hold = {}         # device id -> monotonic time until animation pauses (identify)
         self.errors = {}
+        self.players = {}      # device id -> ScreenPlayer (LCD screens)
         self.dirty = True
         self.worker = Worker(self._result)
 
@@ -133,10 +134,23 @@ class Engine:
         if changed:
             self._write_status()
 
+    def _screen_error(self, device, err):
+        if err:
+            self.errors[device.id] = err
+        else:
+            self.errors.pop(device.id, None)
+        self._write_status()
+
     def _sync(self):
+        from .drivers.ga2lcd_screen import ScreenPlayer
         store = Store()
         for d in self.devices:
             store.load_options(d)
+            if not d.lighting:
+                if d.id not in self.players:
+                    self.players[d.id] = ScreenPlayer(d, self._screen_error)
+                self.players[d.id].load(store.screen(d.id))
+                continue
             st = store.state_for(d.id)
             st.effect = d.pick_effect(st.effect)
             key = json.dumps([asdict(st), d.options], sort_keys=True)
@@ -151,7 +165,7 @@ class Engine:
 
     def _identify(self, ids):
         for d in self.devices:
-            if d.id not in ids:
+            if d.id not in ids or not d.lighting:
                 continue
             self.hold[d.id] = time.monotonic() + 2.5
 
@@ -223,6 +237,8 @@ class Engine:
         self.shutdown()
 
     def shutdown(self):
+        for p in self.players.values():
+            p.halt()
         for d in self.native:
             if hasattr(d, "close"):
                 d.close()

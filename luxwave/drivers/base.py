@@ -94,6 +94,7 @@ class Device:
     openrgb_detectors: list = []   # OpenRGB detectors to switch off when this driver is active
     planned: list = []             # effects being decoded for this device (shown as "coming soon")
     soft_effects: list = []        # effects Luxwave animates itself (frame() ~30x/s from the engine)
+    lighting = True                # False for non-light devices (e.g. an LCD screen)
 
     def __init__(self, usb=None, board=None):
         self.usb = usb

@@ -158,6 +158,7 @@ class Window(Adw.ApplicationWindow):
             self.native, self.unsupported, self.board = scan()
         claimed = {d.vidpid for d in self.bridged if d.vidpid}
         self.devices = self.native + self.bridged
+        self.lights = [d for d in self.devices if d.lighting]
         unsupported = [u for u in self.unsupported if u.usb.ids not in claimed]
         seen = {}
         for d in self.devices:
@@ -170,9 +171,15 @@ class Window(Adw.ApplicationWindow):
                 idx[d.name] = idx.get(d.name, 0) + 1
                 d.default_label = f"{d.name} {idx[d.name]}"
         self.list.remove_all()
-        self.list.append(self._row(ALL, "All devices", f"{len(self.devices)} connected",
+        self.list.append(self._row(ALL, "All devices", f"{len(self.lights)} lights connected",
                                    "view-grid-symbolic", getter=self._getter(None)))
         for d in self.devices:
+            if not d.lighting:
+                src = self.store.screen(d.id)["source"]
+                self.list.append(self._row(d.id, self._label(d),
+                                           os.path.basename(src) if src else "Showing its default logo",
+                                           d.icon, ["screen", "custom"]))
+                continue
             if self.store.is_custom(d.id):
                 badge = ["custom", "custom"]
             else:
@@ -216,7 +223,11 @@ class Window(Adw.ApplicationWindow):
         if row.key.startswith("unsupported:"):
             self._show_unsupported(self.shown_unsupported[int(row.key.split(":")[1])])
         else:
-            self._show_lighting(None if row.key == ALL else self._device(row.key))
+            dev = None if row.key == ALL else self._device(row.key)
+            if dev is not None and not dev.lighting:
+                self._show_screen(dev)
+            else:
+                self._show_lighting(dev)
         self.split.set_show_content(True)
 
     def _label(self, d):
@@ -236,7 +247,7 @@ class Window(Adw.ApplicationWindow):
     def _targets(self, device):
         """All devices page -> devices following the shared look; device page -> that device."""
         if device is None:
-            return [d for d in self.devices if not self.store.is_custom(d.id)]
+            return [d for d in self.lights if not self.store.is_custom(d.id)]
         return [device]
 
     def _show_lighting(self, device):
@@ -246,12 +257,12 @@ class Window(Adw.ApplicationWindow):
         targets = self._targets(device)
         if device is None:
             # only effects EVERY device can do; device-only effects live on that device's page
-            effects = [e for e in EFFECTS if all(e in d.effects for d in self.devices)] or ["static", "off"]
+            effects = [e for e in EFFECTS if all(e in d.effects for d in self.lights)] or ["static", "off"]
             soon = []
         else:
             effects = [e for e in EFFECTS if e in device.effects]
             soon = [e for e in device.planned if e not in device.effects]
-        max_colors = max([d.max_colors for d in (targets or self.devices)] or [1])
+        max_colors = max([d.max_colors for d in (targets or self.lights)] or [1])
 
         tv = Adw.ToolbarView()
         tv.add_top_bar(Adw.HeaderBar(show_title=False))
@@ -273,7 +284,7 @@ class Window(Adw.ApplicationWindow):
         head.append(tbox)
         ident = Gtk.Button(label="Identify", css_classes=["pill"], valign=Gtk.Align.CENTER,
                            tooltip_text="Flash white for 2 seconds so you can see which lights this is")
-        ident.connect("clicked", lambda *_: self.identify(targets or self.devices))
+        ident.connect("clicked", lambda *_: self.identify(targets or self.lights))
         head.append(ident)
         outer.append(head)
 
@@ -286,8 +297,8 @@ class Window(Adw.ApplicationWindow):
         elif device:
             outer.append(Gtk.Label(label="Following the All devices look — any change here gives it its own look.",
                                    xalign=0, wrap=True, css_classes=["dim-label"]))
-        elif len(targets) < len(self.devices):
-            custom = [self._label(d) for d in self.devices if self.store.is_custom(d.id)]
+        elif len(targets) < len(self.lights):
+            custom = [self._label(d) for d in self.lights if self.store.is_custom(d.id)]
             outer.append(Gtk.Label(label="Not changed from here (own look): " + ", ".join(custom),
                                    xalign=0, wrap=True, css_classes=["dim-label"]))
 
@@ -451,6 +462,93 @@ class Window(Adw.ApplicationWindow):
         sc.connect("value-changed", lambda s: cb(s.get_value()))
         row.add_suffix(sc)
         return row
+
+    # ---------- screen page ----------
+    def _show_screen(self, device):
+        cfg = self.store.screen(device.id)
+        tv = Adw.ToolbarView()
+        tv.add_top_bar(Adw.HeaderBar(show_title=False))
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10,
+                        margin_top=8, margin_bottom=28, margin_start=28, margin_end=28)
+
+        frame = Gtk.Box(halign=Gtk.Align.CENTER, css_classes=["screen-frame"])
+        if cfg["source"] and os.path.exists(cfg["source"]):
+            ext = os.path.splitext(cfg["source"])[1].lower()
+            if ext in (".gif", ".png", ".jpg", ".jpeg", ".webp", ".bmp"):
+                pic = Gtk.Picture.new_for_filename(cfg["source"])
+            else:
+                pic = Gtk.Video.new_for_filename(cfg["source"])
+                pic.set_autoplay(True)
+                pic.set_loop(True)
+                pic.get_media_stream() and pic.get_media_stream().set_muted(True)
+            pic.set_content_fit(Gtk.ContentFit.COVER)
+        else:
+            pic = Gtk.Label(label="Default logo", css_classes=["dim-label"])
+        pic.set_size_request(300, 300)
+        frame.append(pic)
+        outer.append(frame)
+
+        outer.append(Gtk.Label(label=self._label(device), xalign=0, css_classes=["hero-title"]))
+        outer.append(Gtk.Label(label="Show your own image, GIF or video on the pump's 480 × 480 screen. "
+                                     "It keeps playing after you close this window.",
+                               xalign=0, wrap=True, css_classes=["hero-sub"]))
+
+        btns = Gtk.Box(spacing=10, margin_top=10)
+        pick = Gtk.Button(label="Choose image, GIF or video…", css_classes=["suggested-action", "pill"])
+        pick.connect("clicked", lambda *_: self._pick_media(device))
+        btns.append(pick)
+        if cfg["source"]:
+            reset = Gtk.Button(label="Show default logo", css_classes=["pill"])
+            reset.connect("clicked", lambda *_: self._set_screen(device, source=""))
+            btns.append(reset)
+        outer.append(btns)
+
+        outer.append(Gtk.Label(label="SCREEN", xalign=0, css_classes=["section-title"]))
+        lb = Gtk.ListBox(css_classes=["boxed-list"], selection_mode=Gtk.SelectionMode.NONE)
+        lb.append(self._scale_row("Brightness", "Percent", 10, 100, 5, cfg["brightness"],
+                                  lambda v: self._set_screen(device, rebuild=False, brightness=int(v))))
+        lb.append(Adw.ActionRow(title="Tips", subtitle="Square pictures look best. GIFs and videos loop; "
+                                                       "videos are cut at 60 seconds. Sound is ignored."))
+        outer.append(lb)
+
+        clamp = Adw.Clamp(maximum_size=900, child=outer)
+        tv.set_content(Gtk.ScrolledWindow(child=clamp, vexpand=True))
+        self.content_page.set_child(tv)
+        self.content_page.set_title(self._label(device))
+
+    def _pick_media(self, device):
+        filt = Gtk.FileFilter(name="Images, GIFs and videos")
+        for m in ("image/*", "video/*"):
+            filt.add_mime_type(m)
+        filters = Gio.ListStore.new(Gtk.FileFilter)
+        filters.append(filt)
+        dlg = Gtk.FileDialog(title="Choose what to show on the AIO screen", filters=filters, default_filter=filt)
+
+        def done(d, res):
+            try:
+                f = d.open_finish(res)
+            except GLib.Error:
+                return
+            src = f.get_path()
+            media = os.path.join(os.path.dirname(self.store_path()), "media")
+            os.makedirs(media, exist_ok=True)
+            dest = os.path.join(media, os.path.basename(src))   # keep our own copy
+            if os.path.abspath(src) != os.path.abspath(dest):
+                shutil.copyfile(src, dest)
+            self._set_screen(device, source=dest)
+            self.toast("Converting for the screen… it appears in a few seconds.")
+        dlg.open(self, None, done)
+
+    def store_path(self):
+        from ..state import PATH
+        return PATH
+
+    def _set_screen(self, device, rebuild=True, **kw):
+        self.store.set_screen(device.id, **kw)
+        self.store.save()
+        engine.ensure_running()
+        if rebuild:
+            self.rescan(native=False)
 
     # ---------- unsupported page ----------
     def _show_unsupported(self, u):
