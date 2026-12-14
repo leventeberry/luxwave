@@ -99,3 +99,11 @@ def test_new_sensors_reach_themes():
 def test_every_preset_exists(kind):
     for mode in ("quiet", "balanced", "performance"):
         assert cooling.target(kind, {"mode": mode}, COOL) is not None
+
+
+def test_custom_curve_uses_the_users_points_with_safety():
+    cfg = {"mode": "custom", "points": [[30, 10], [60, 50], [80, 90]]}
+    assert cooling.target("fan", cfg, {**COOL, "cpu.temp": 60.0}) == 50
+    assert cooling.target("fan", cfg, {**COOL, "cpu.temp": 30.0}) == cooling.FAN_FLOOR     # floor still applies
+    assert cooling.target("fan", cfg, {**COOL, "cpu.temp": 92.0}) == 100                   # emergency still applies
+    assert cooling.points("fan", {"mode": "custom", "points": [[50, 40]]}) == cooling.CURVES["fan"]["balanced"]

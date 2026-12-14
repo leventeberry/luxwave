@@ -9,6 +9,13 @@ When a version ships, "Unreleased" becomes that version and these notes become t
 ## [Unreleased]
 
 ### Changed
+- **New look:** a console-style interface — dot-grid backdrop with a glow in your lighting color, a live status bar
+  (temperatures, pump and fan speeds), animated page changes, and a Console home that shows your PC with every
+  device connected to it.
+- **Fans & pump:** an L-Connect-style curve grid — drag points, add or remove them, or start from Quiet / Balanced /
+  Performance; live RPM gauge and a marker showing where you are on the curve right now.
+
+### Changed
 - Theme editor: layers have readable names (Clock, CPU temperature, CPU load ring…) instead of codes, and you
   can rename any layer.
 

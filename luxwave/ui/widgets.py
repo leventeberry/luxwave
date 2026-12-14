@@ -252,3 +252,234 @@ def chip(label, dot=None, css=()):
     box.append(lab)
     box.label = lab
     return box
+
+
+class CurveEditor(Animated):
+    """Temperature (x) vs speed (y) grid with a draggable curve, like L-Connect's.
+
+    set(points, editable, floor, live=(temp, duty) or None, fixed=None). on_change(points) when the user edits;
+    on_edit_preset(points) when they start dragging a preset (it becomes their own curve)."""
+
+    T0, T1 = 20, 100
+    PAD_L, PAD_R, PAD_T, PAD_B = 48, 16, 14, 30
+
+    def __init__(self, on_change, accent=(0.62, 0.3, 1.0)):
+        super().__init__(hexpand=True, vexpand=True)
+        self.set_size_request(-1, 360)
+        self.on_change, self.accent = on_change, accent
+        self.points, self.editable, self.floor, self.live, self.fixed, self.disabled = [], True, 25, None, None, False
+        self.emergency = 90
+        self._drag = None
+        drag = Gtk.GestureDrag()
+        drag.connect("drag-begin", self._begin)
+        drag.connect("drag-update", self._update)
+        drag.connect("drag-end", self._end)
+        self.add_controller(drag)
+        click = Gtk.GestureClick()
+        click.connect("pressed", self._pressed)
+        self.add_controller(click)
+
+    # geometry
+    def _plot(self):
+        w, h = self.get_width(), self.get_height()
+        return self.PAD_L, self.PAD_T, w - self.PAD_L - self.PAD_R, h - self.PAD_T - self.PAD_B
+
+    def _xy(self, t, d):
+        x, y, pw, ph = self._plot()
+        return x + (t - self.T0) / (self.T1 - self.T0) * pw, y + (1 - d / 100) * ph
+
+    def _td(self, px, py):
+        x, y, pw, ph = self._plot()
+        t = self.T0 + (px - x) / pw * (self.T1 - self.T0)
+        d = (1 - (py - y) / ph) * 100
+        return t, d
+
+    def _near(self, px, py):
+        for i, (t, d) in enumerate(self.points):
+            x, y = self._xy(t, d)
+            if math.hypot(px - x, py - y) < 14:
+                return i
+        return None
+
+    # interaction
+    def _pressed(self, _g, n, px, py):
+        if self.disabled or n != 2:
+            return
+        i = self._near(px, py)
+        if self.fixed is not None:
+            return
+        pts = list(self.points)
+        if i is not None and len(pts) > 2:
+            pts.pop(i)
+        elif i is None:
+            t, d = self._td(px, py)
+            pts.append((round(min(self.T1, max(self.T0, t))), round(min(100, max(self.floor, d)))))
+            pts.sort()
+        else:
+            return
+        self.points = pts
+        self.on_change(self._export())
+
+    def _begin(self, _g, px, py):
+        self._drag = None
+        if self.disabled:
+            return
+        if self.fixed is not None:
+            self._drag = ("fixed", py)
+            return
+        i = self._near(px, py)
+        if i is not None:
+            self._drag = ("point", i, px, py)
+
+    def _update(self, _g, dx, dy):
+        if not self._drag:
+            return
+        if self._drag[0] == "fixed":
+            _t, d = self._td(0, self._drag[1] + dy)
+            self.fixed = round(min(100, max(self.floor, d)))
+            return
+        _k, i, px, py = self._drag
+        t, d = self._td(px + dx, py + dy)
+        lo = self.points[i - 1][0] + 1 if i > 0 else self.T0
+        hi = self.points[i + 1][0] - 1 if i + 1 < len(self.points) else self.T1
+        self.points[i] = (round(min(hi, max(lo, t))), round(min(100, max(self.floor, d))))
+
+    def _end(self, *_):
+        if self._drag:
+            self.on_change(self._export())
+        self._drag = None
+
+    def _export(self):
+        return {"duty": self.fixed} if self.fixed is not None else {"points": [list(p) for p in self.points]}
+
+    # drawing
+    def draw(self, cr, w, h, t):
+        import cairo
+        x0, y0, pw, ph = self._plot()
+        ar, ag, ab = self.accent
+        # grid + labels
+        cr.set_line_width(1)
+        for k in range(11):
+            yy = y0 + ph * k / 10
+            cr.set_source_rgba(1, 1, 1, 0.05)
+            cr.move_to(x0, yy)
+            cr.line_to(x0 + pw, yy)
+            cr.stroke()
+            text(cr, f"{100 - k * 10}%", x0 - 8, yy - 7, 10, MONO, rgba=(0.36, 0.38, 0.45, 1), align=1)
+        for k in range(11):
+            tt = self.T0 + k * 8
+            xx = x0 + pw * k / 10
+            cr.set_source_rgba(1, 1, 1, 0.05)
+            cr.move_to(xx, y0)
+            cr.line_to(xx, y0 + ph)
+            cr.stroke()
+            text(cr, f"{tt}°", xx, y0 + ph + 8, 10, MONO, rgba=(0.36, 0.38, 0.45, 1), align=0.5)
+        # floor band and emergency line
+        fy = self._xy(0, self.floor)[1]
+        cr.set_source_rgba(1, 0.3, 0.35, 0.06)
+        cr.rectangle(x0, fy, pw, y0 + ph - fy)
+        cr.fill()
+        text(cr, f"floor {self.floor}%", x0 + 8, fy + 4, 10, MONO, rgba=(1, 0.5, 0.55, 0.7))
+        ex = self._xy(self.emergency, 0)[0]
+        cr.set_source_rgba(1, 0.3, 0.35, 0.55)
+        cr.set_dash([3, 4])
+        cr.move_to(ex, y0)
+        cr.line_to(ex, y0 + ph)
+        cr.stroke()
+        cr.set_dash([])
+        text(cr, "100% above", ex - 6, y0 + 4, 10, MONO, rgba=(1, 0.5, 0.55, 0.8), align=1)
+        if self.disabled:
+            text(cr, "Your motherboard controls this", x0 + pw / 2, y0 + ph / 2 - 12, 18, SANS,
+                 Pango.Weight.SEMIBOLD, rgba=(0.6, 0.63, 0.7, 0.9), align=0.5)
+            text(cr, "pick a curve above to take over", x0 + pw / 2, y0 + ph / 2 + 14, 12, MONO,
+                 rgba=(0.45, 0.48, 0.55, 0.9), align=0.5)
+            return
+        # the curve
+        pts = [(self.T0, self.fixed), (self.T1, self.fixed)] if self.fixed is not None else self.points
+        if not pts:
+            return
+        full = [(self.T0, pts[0][1])] + list(pts) + [(self.T1, pts[-1][1])]
+        cr.move_to(*self._xy(*full[0]))
+        for p in full[1:]:
+            cr.line_to(*self._xy(*p))
+        path = cr.copy_path()
+        cr.line_to(*self._xy(self.T1, 0))
+        cr.line_to(*self._xy(self.T0, 0))
+        cr.close_path()
+        fill = cairo.LinearGradient(0, y0, 0, y0 + ph)
+        fill.add_color_stop_rgba(0, ar, ag, ab, 0.35)
+        fill.add_color_stop_rgba(1, ar, ag, ab, 0.02)
+        cr.set_source(fill)
+        cr.fill()
+        for width, alpha in ((9, 0.12), (5, 0.25), (2.5, 1.0)):     # soft glow, then the line
+            cr.new_path()
+            cr.append_path(path)
+            cr.set_source_rgba(min(1, ar + 0.25), min(1, ag + 0.25), min(1, ab + 0.1), alpha)
+            cr.set_line_width(width)
+            cr.set_line_join(1)
+            cr.stroke()
+        if self.fixed is None:
+            for i, p in enumerate(pts):
+                x, y = self._xy(*p)
+                active = self._drag and self._drag[0] == "point" and self._drag[1] == i
+                cr.arc(x, y, 9 if active else 7, 0, 2 * math.pi)
+                cr.set_source_rgb(*(self.accent if active else (0.024, 0.027, 0.039)))
+                cr.fill_preserve()
+                cr.set_source_rgb(0.86, 0.75, 1.0)
+                cr.set_line_width(2.4)
+                cr.stroke()
+                if active:
+                    text(cr, f"{p[0]:.0f}°C → {p[1]:.0f}%", x + 14, y - 28, 12, MONO, rgba=(1, 1, 1, 1))
+        else:
+            x, y = self._xy(self.T0 + (self.T1 - self.T0) / 2, self.fixed)
+            text(cr, f"fixed {self.fixed}% — drag up or down", x, y - 28, 12, MONO, rgba=(1, 1, 1, 0.9), align=0.5)
+        # where we are right now
+        if self.live and self.live[0] is not None:
+            temp, duty = self.live
+            lx = self._xy(min(self.T1, max(self.T0, temp)), 0)[0]
+            cr.set_source_rgba(0.49, 1.0, 0.54, 0.8)
+            cr.set_dash([4, 5])
+            cr.move_to(lx, y0)
+            cr.line_to(lx, y0 + ph)
+            cr.stroke()
+            cr.set_dash([])
+            if duty is not None:
+                ly = self._xy(0, duty)[1]
+                pulse = 6 + 2 * math.sin(t * 4)
+                cr.arc(lx, ly, pulse, 0, 2 * math.pi)
+                cr.set_source_rgba(0.49, 1.0, 0.54, 0.95)
+                cr.fill()
+            label = f"now {temp:.0f}°" + (f" · {duty:.0f}%" if duty is not None else "")
+            text(cr, label, lx + 10, y0 + ph - 24, 11, MONO, Pango.Weight.SEMIBOLD, rgba=(0.49, 1.0, 0.54, 1))
+
+
+class RpmGauge(Animated):
+    """A 270° arc showing live RPM (and duty), with an eased needle."""
+
+    def __init__(self, maximum=2200, accent=(0.62, 0.3, 1.0)):
+        super().__init__()
+        self.set_size_request(240, 210)
+        self.maximum, self.accent, self.rpm, self.duty, self._shown = maximum, accent, None, None, 0.0
+        self.caption = "RPM"
+
+    def draw(self, cr, w, h, t):
+        cx, cy, r = w / 2, h / 2 + 8, min(w, h) / 2 - 18
+        start, sweep = math.radians(135), math.radians(270)
+        target = 0.0 if not self.rpm else min(1.0, self.rpm / self.maximum)
+        self._shown += (target - self._shown) * 0.08
+        cr.set_line_cap(1)
+        cr.set_line_width(14)
+        cr.set_source_rgba(1, 1, 1, 0.06)
+        cr.arc(cx, cy, r, start, start + sweep)
+        cr.stroke()
+        if self._shown > 0.005:
+            ar, ag, ab = self.accent
+            for width, alpha in ((24, 0.12), (14, 1.0)):
+                cr.set_line_width(width)
+                cr.set_source_rgba(ar, ag, ab, alpha)
+                cr.arc(cx, cy, r, start, start + sweep * self._shown)
+                cr.stroke()
+        val = "—" if self.rpm is None else f"{self.rpm:,}"
+        text(cr, val, cx, cy - 30, 44, SANS, Pango.Weight.BOLD, align=0.5)
+        sub = self.caption + (f" · {self.duty}%" if self.duty is not None else "")
+        text(cr, sub, cx, cy + 22, 12, MONO, rgba=(0.49, 0.52, 0.59, 1), align=0.5)

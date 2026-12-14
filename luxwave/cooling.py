@@ -7,7 +7,7 @@ Hardware facts that shape this (docs/sl-infinity.md, docs/ga2-lcd.md):
 """
 FAN_FLOOR, PUMP_FLOOR = 25, 50          # % — never slower than this
 EMERGENCY_C = 90                        # CPU at or above this: everything to 100 %
-MODES = ["motherboard", "quiet", "balanced", "performance", "fixed"]
+MODES = ["motherboard", "quiet", "balanced", "performance", "custom", "fixed"]
 SOURCES = {"cpu": "cpu.temp", "gpu": "gpu.temp", "liquid": "liquid.temp"}
 
 # (temperature °C, duty %) points; linear in between, flat outside
@@ -52,8 +52,18 @@ def target(kind, cfg, values):
         temp = values.get(SOURCES.get(cfg.get("source", "cpu"), "cpu.temp"))
         if not isinstance(temp, (int, float)):
             return None
-        duty = curve_duty(CURVES[kind][mode], temp)
+        duty = curve_duty(points(kind, cfg), temp)
     return round(max(floor, min(100, duty)))
+
+
+def points(kind, cfg):
+    """The curve a channel follows: the user's own points (Custom) or a preset's."""
+    mode = cfg.get("mode", "balanced")
+    if mode == "custom":
+        pts = sorted((float(t), float(d)) for t, d in cfg.get("points") or [] if 0 <= float(d) <= 100)
+        if len(pts) >= 2:
+            return pts
+    return CURVES[kind].get(mode, CURVES[kind]["balanced"])
 
 
 class Smoother:
