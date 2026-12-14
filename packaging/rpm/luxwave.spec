@@ -5,7 +5,7 @@
 %global __provides_exclude_from ^/usr/lib/luxwave/.*$
 
 Name:           luxwave
-Version:        0.2.0
+Version:        0.2.1
 Release:        1%{?dist}
 Summary:        RGB lighting and AIO screen control for Linux
 License:        GPL-3.0-or-later

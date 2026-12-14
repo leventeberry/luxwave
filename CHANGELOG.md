@@ -8,6 +8,8 @@ When a version ships, "Unreleased" becomes that version and these notes become t
 
 ## [Unreleased]
 
+## [0.2.1] — safer fan hand-back, more fan hubs
+
 ### Added
 - **Experimental fan control for the Lian Li Uni Hub SL, AL, SL V2, AL V2 and SL V2 v0.5** (lighting for these
   already works through OpenRGB). The commands come from [uni-sync](https://github.com/EightB1ts/uni-sync).
@@ -17,7 +19,7 @@ When a version ships, "Unreleased" becomes that version and these notes become t
 
 ### Fixed
 - **Fan hand-back on hub ports 2–4:** LuxWave sent the wrong "follow the motherboard" byte for ports 2–4
-  (only port 1 was right), so those fans could keep their last speed after LuxWave let go.
+  (only port 1 was right), so those fans could keep their last speed after LuxWave let go. Verified on real hardware.
 - The app no longer crashes if the lighting look changes while the AIO screen page is open.
 - Fans & pump: with two fan hubs, tabs are named after their hub, and the tab row scrolls instead of widening the window.
 
@@ -95,7 +97,8 @@ When a version ships, "Unreleased" becomes that version and these notes become t
 - Motherboard and fan hub use Linux's standard HID driver (hidraw) on every distro.
 - 120 automated tests, run on Arch, Ubuntu 24.04, Debian 13 and Fedora for every change.
 
-[Unreleased]: https://github.com/leventeberry/luxwave/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/leventeberry/luxwave/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/leventeberry/luxwave/releases/tag/v0.2.1
 [0.2.0]: https://github.com/leventeberry/luxwave/releases/tag/v0.2.0
 [0.1.1]: https://github.com/leventeberry/luxwave/releases/tag/v0.1.1
 [0.1.0]: https://github.com/leventeberry/luxwave/releases/tag/v0.1.0
