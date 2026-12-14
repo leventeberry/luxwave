@@ -1,46 +1,119 @@
-# LuxWave
+<p align="center">
+  <img src="docs/images/banner.png" alt="LuxWave — RGB lighting &amp; AIO screens for Linux" width="100%">
+</p>
 
-**RGB lighting control for Linux** — one good-looking app for your fans, motherboard, AIO, cables,
-RAM, keyboard and mouse. Built for people who moved their gaming PC to Linux and found their
-lights stuck on one color.
+<p align="center">
+  <a href="https://github.com/leventeberry/luxwave/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/leventeberry/luxwave/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-8c3cff"></a>
+  <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776ab?logo=python&amp;logoColor=white">
+  <img alt="GTK 4 + libadwaita" src="https://img.shields.io/badge/GTK%204-libadwaita-4a86cf?logo=gnome&amp;logoColor=white">
+  <img alt="Linux" src="https://img.shields.io/badge/platform-Linux-fcc624?logo=linux&amp;logoColor=black">
+  <img alt="Status: beta" src="https://img.shields.io/badge/status-beta-ff2d75">
+  <a href="https://github.com/leventeberry/luxwave/discussions"><img alt="Discussions" src="https://img.shields.io/github/discussions/leventeberry/luxwave?color=00d4ff"></a>
+</p>
 
-- **Auto-detects your hardware**: no config files, no wiring diagrams.
+<p align="center">
+  <b>One good-looking app for your fans, motherboard, AIO, cables, RAM, keyboard and mouse.</b><br>
+  Built for people who moved their gaming PC to Linux and found their lights stuck on one color.
+</p>
+
+## Contents
+
+- [Features](#features)
+- [AIO screen themes](#aio-screen-themes)
+- [Supported hardware](#supported-hardware)
+- [Supported distros](#supported-distros)
+- [Install](#install)
+- [Using LuxWave](#using-luxwave)
+- [Your device isn't supported?](#your-device-isnt-supported)
+- [Getting help](#getting-help)
+- [Contributing](#contributing)
+- [Support the project](#support-the-project)
+- [License](#license)
+
+## Features
+
+- **Auto-detects your hardware** — no config files, no wiring diagrams.
 - **Native drivers** for hardware nothing else on Linux supports (reverse engineered from USB captures).
 - **Everything OpenRGB supports** (1,200+ devices) through a built-in bridge.
 - **One look everywhere**, or give any device its own look.
-- **Effects run on the hardware** — smooth, and nothing has to keep running.
-- **Re-applies your lighting at login** (menu → Start LuxWave at login); a small background engine keeps animations running after you close the window.
+- **Effects run on the hardware** — smooth, with almost no CPU use.
+- **Starts with your PC** (Menu → Start LuxWave at login); a small background engine keeps animations
+  running after you close the window.
 - **Unsupported device?** One click builds a privacy-safe support request.
-- **Need help?** Menu → Get help: quick fixes, then ask a question or report a bug with your system info filled in.
-- **AIO screen themes**: live CPU/GPU temps, load, memory and clock. Design your own in the built-in
-  **theme editor** (drag & drop, live on the real screen) and share them as `.lxtheme` files —
-  see [docs/SCREEN-THEMES.md](docs/SCREEN-THEMES.md).
 
-> Status: early beta. Works on the developer's machine; your hardware reports make it better.
+## AIO screen themes
+
+<p align="center">
+  <img src="docs/images/screen-themes.png" alt="The Aurora and Minimal screen themes" width="560">
+</p>
+
+Show live CPU/GPU temperatures, load, memory and the clock on your AIO's screen — or your own picture, GIF or video.
+
+- **Theme editor** with drag & drop: text, gauges, bars, shapes, pictures, and **GIFs/videos that loop**.
+- **Animated backgrounds**, glows, pulses, heat colors that follow your temperatures.
+- **Live preview on the real screen** while you edit.
+- **Share themes** as a single `.lxtheme` file. Themes are data only — a downloaded theme can never run code.
+
+Theme format: [docs/SCREEN-THEMES.md](docs/SCREEN-THEMES.md).
 
 ## Supported hardware
 
-| Device | How | Status |
+| Device | How | What works |
 |---|---|---|
 | Lian Li Uni Hub SL-Infinity (`0cf2:a102`) | native | static + 12 hardware effects |
 | Lian Li Strimer Wireless (TX `0416:8040`) | native | static color (effects in progress) |
-| Lian Li Galahad II LCD AIO pump ring (`0416:7395`) | native | static, breathing, color cycle |
-| Lian Li Galahad II LCD AIO **screen** (480×480) | native | live stat themes, your own image/GIF/video (needs ffmpeg) |
-| MSI Mystic Light "761" boards (`0db0:0076`), incl. onboard LEDs | native | hardware effects; tested on MS-7E49 |
+| Lian Li Galahad II LCD — pump ring (`0416:7395`) | native | static, breathing, color cycle |
+| Lian Li Galahad II LCD — **480×480 screen** | native | live themes, pictures, GIFs, video |
+| MSI Mystic Light "761" boards (`0db0:0076`), incl. onboard LEDs | native | hardware effects (tested on MS-7E49) |
 | Keyboards, mice, RAM, GPUs, … | via [OpenRGB](https://openrgb.org) | whatever OpenRGB supports |
 
 Why native drivers for some devices? OpenRGB doesn't support the Strimer Wireless or the Galahad II LCD,
 and its MSI X870 driver turns the onboard (dragon) LEDs off. LuxWave runs its own private OpenRGB instance
 with those detectors switched off, so the two never fight — and your own OpenRGB setup is untouched.
 
-## Install (from source)
+## Supported distros
 
-Needs Python 3.11+, GTK 4, libadwaita ≥ 1.5, PyGObject. Optional: OpenRGB (for keyboards, mice, RAM, …).
+LuxWave is Python + GTK 4, so there's nothing to compile — it runs on any distro with **Python 3.11+,
+GTK 4.12+ and libadwaita 1.5+**. Every change is automatically tested on:
 
-Arch / Omarchy:
+| Distro | Status |
+|---|---|
+| Arch Linux / Omarchy / EndeavourOS / Manjaro | ✅ tested in CI · daily-driven by the developer |
+| Ubuntu 24.04+ / Pop!\_OS / Linux Mint 22+ | ✅ tested in CI |
+| Debian 13 (trixie)+ | ✅ tested in CI |
+| Fedora 40+ | ✅ tested in CI (AIO screen needs RPM Fusion's full `ffmpeg`) |
+| openSUSE Tumbleweed, others | should work — please report back |
+
+## Install
+
+**1. System packages**
+
+<details open><summary><b>Arch / Omarchy</b></summary>
+
 ```bash
-sudo pacman -S python-gobject gtk4 libadwaita python-hidapi python-pyusb ffmpeg openrgb
+sudo pacman -S git python-gobject gtk4 libadwaita python-cairo python-hidapi python-pyusb ffmpeg openrgb
 ```
+</details>
+
+<details><summary><b>Ubuntu 24.04+ / Debian 13+</b></summary>
+
+```bash
+sudo apt install git python3-venv python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-adw-1 libusb-1.0-0 ffmpeg
+```
+OpenRGB (optional, for keyboards/mice/RAM): download the `.deb` from [openrgb.org](https://openrgb.org/releases.html).
+</details>
+
+<details><summary><b>Fedora</b></summary>
+
+```bash
+sudo dnf install git python3-gobject python3-cairo gtk4 libadwaita libusb1 openrgb
+# AIO screen: enable RPM Fusion, then
+sudo dnf swap ffmpeg-free ffmpeg --allowerasing
+```
+</details>
+
+**2. LuxWave**
 
 ```bash
 git clone https://github.com/leventeberry/luxwave && cd luxwave
@@ -50,36 +123,50 @@ sudo cp 60-luxwave.rules /etc/udev/rules.d/ && sudo udevadm control --reload && 
 tools/install-desktop.sh          # adds LuxWave to your app launcher
 ```
 
-Run it from your launcher, or `.venv/bin/python -m luxwave`.
-Command line: `python -m luxwave detect` (list hardware) · `python -m luxwave apply` (apply saved look).
+Then open **LuxWave** from your app launcher (or run `.venv/bin/python -m luxwave`).
+
+## Using LuxWave
+
+- **All devices** sets one look for everything. Pick a device in the sidebar to give it its own look —
+  changing **All devices** again brings everything back in sync.
+- **Identify** flashes a device white so you can see which lights it is.
+- Command line: `python -m luxwave detect` lists hardware · `python -m luxwave apply` applies the saved look.
 
 **Strimer Wireless:** messages include your Strimer's pairing IDs, which can't be read over USB yet.
-Enter them on the Strimer's page (see `docs/strimer-wireless.md` for how to find them).
+Enter them on the Strimer's page (see [docs/strimer-wireless.md](docs/strimer-wireless.md)).
 
 ## Your device isn't supported?
 
 Open LuxWave → pick the device under **Not supported yet** → **Request support**. You'll see exactly what is
 shared (USB IDs, names, HID descriptors — no serial numbers) before anything is sent.
-If you also run Windows, USB captures of the vendor app make support much faster: see `docs/WINDOWS-TODO.md`.
+If you also run Windows, USB captures of the vendor app make support much faster: see
+[docs/WINDOWS-TODO.md](docs/WINDOWS-TODO.md).
 
-## For contributors
+## Getting help
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Checks: `.venv/bin/ruff check . && .venv/bin/python -m pytest`
-(no hardware needed — drivers are tested byte by byte against fakes).
+Menu → **Get help** shows quick fixes for common problems, then lets you **ask a question**
+([Discussions](https://github.com/leventeberry/luxwave/discussions)) or **report a bug** with your system info
+filled in for you.
 
-- `docs/ARCHITECTURE.md` — how the app is built and how to add a driver
-- `docs/sl-infinity.md`, `docs/strimer-wireless.md`, `docs/ga2-lcd.md`, `docs/msi-mystic-light.md` — protocol notes
-- `captures/` — filtered USB captures (lighting devices only) with `captures/NOTES.md`
-- `tools/` — USB probe, MSI settings dump/replay, and Windows capture helper used for reverse engineering
+## Contributing
+
+Pull requests welcome — see [CONTRIBUTING.md](CONTRIBUTING.md). Run the checks with
+`.venv/bin/ruff check . && .venv/bin/python -m pytest` (no hardware needed: drivers are tested byte by byte
+against fakes).
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — how the app is built and how to add a driver
+- Protocol notes: [SL-Infinity](docs/sl-infinity.md) · [Strimer Wireless](docs/strimer-wireless.md) ·
+  [Galahad II LCD](docs/ga2-lcd.md) · [MSI Mystic Light](docs/msi-mystic-light.md)
+- `captures/` — filtered USB captures (lighting devices only) · `tools/` — reverse-engineering helpers
 
 LED safety: Lian Li hardware is limited to R+G+B ≤ 460 per LED (manufacturer limit); drivers enforce it.
+Security issues: please report privately — see [SECURITY.md](SECURITY.md).
 
 ## Support the project
 
-LuxWave is free and open source. If it saves you a reboot into Windows, Menu → **Support LuxWave** has a
-tip jar. Security issues: see [SECURITY.md](SECURITY.md).
+LuxWave is free and open source. If it saves you a reboot into Windows, Menu → **Support LuxWave** has a tip jar. ♥
 
 ## License
 
-GPL-3.0-or-later. Not affiliated with Lian Li, MSI, Razer or OpenRGB; product names are their owners' trademarks
-and are used only to say what hardware is supported.
+[GPL-3.0-or-later](LICENSE). Not affiliated with Lian Li, MSI, Razer or OpenRGB; product names are their owners'
+trademarks and are used only to say what hardware is supported.
