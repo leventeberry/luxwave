@@ -1212,7 +1212,7 @@ class Window(Adw.ApplicationWindow):
 
     def _rebuild(self):
         dev = None if self.current == ALL else self._device(self.current)
-        if self.current == ALL or dev:
+        if self.current == ALL or (dev is not None and dev.lighting):   # never the screen page
             self._show_lighting(dev)
         return False
 

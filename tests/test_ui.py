@@ -60,6 +60,15 @@ def test_changes_save_and_all_devices_resyncs(window, fresh_state):
     assert win.store.state_for(None).colors == ["#00ff00", "#0000ff"]
 
 
+def test_look_change_on_screen_page_keeps_screen_page(window, fresh_state):
+    W, win = window
+    screen = next(d for d in win.devices if not d.lighting)
+    win._select(screen.id)
+    win._change(None, effect="rainbow")      # e.g. from another window; used to crash rebuilding a lighting page
+    win._rebuild()
+    assert win.current == screen.id
+
+
 def test_menu_dialogs_open(window):
     W, win = window
     win.help()
