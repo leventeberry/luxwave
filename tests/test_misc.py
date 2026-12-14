@@ -23,3 +23,13 @@ def test_effect_previews_draw_every_effect():
     surf = cairo.ImageSurface(cairo.FORMAT_RGB24, 120, 40)
     for e in EFFECTS:
         preview.draw(cairo.Context(surf), 120, 40, 1.5, e, [(255, 0, 0), (0, 0, 255)], 2, 80)
+
+
+def test_version_is_consistent_and_has_release_notes():
+    import os
+    import re
+
+    from luxwave import VERSION
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    assert f'version = "{VERSION}"' in open(os.path.join(root, "pyproject.toml")).read()
+    assert re.search(rf"^## \[{re.escape(VERSION)}\]", open(os.path.join(root, "CHANGELOG.md")).read(), re.M)

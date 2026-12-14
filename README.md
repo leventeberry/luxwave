@@ -27,6 +27,7 @@
 - [Using LuxWave](#using-luxwave)
 - [Your device isn't supported?](#your-device-isnt-supported)
 - [Getting help](#getting-help)
+- [Roadmap](#roadmap)
 - [Contributing](#contributing)
 - [Support the project](#support-the-project)
 - [License](#license)
@@ -147,6 +148,11 @@ If you also run Windows, USB captures of the vendor app make support much faster
 Menu → **Get help** shows quick fixes for common problems, then lets you **ask a question**
 ([Discussions](https://github.com/leventeberry/luxwave/discussions)) or **report a bug** with your system info
 filled in for you.
+
+## Roadmap
+
+What's coming in each version: [ROADMAP.md](ROADMAP.md). What changed: [CHANGELOG.md](CHANGELOG.md) and
+[Releases](https://github.com/leventeberry/luxwave/releases).
 
 ## Contributing
 
