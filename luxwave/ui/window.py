@@ -395,8 +395,7 @@ class Window(Adw.ApplicationWindow):
         board = self.board.get("name") or "Your PC"
         self.graph.core = {"title": board.split("(")[-1].rstrip(")") if "(" in board else board, "sub": ""}
         self._console_core()
-        self._set_actions(self._button("Identify all", lambda: self.identify(self.lights)),
-                          self._button("✦ Sync all", self._sync_all, primary=True,
+        self._set_actions(self._button("✦ Sync all", self._sync_all, primary=True,
                                        tooltip="Give every device the All devices look again"))
         page = self._page(head, self.graph, self._look_dock(), scroll=False)
         self._present(page)
