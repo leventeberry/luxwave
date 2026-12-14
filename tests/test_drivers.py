@@ -180,3 +180,9 @@ def test_ring_reopens_after_error(ring, monkeypatch):
     d.apply(State(effect="static"))        # reopens once instead of failing
     os.fstat(d._fd)                        # a fresh, working handle
     assert node.read_bytes()[:2] == bytes([0x01, 0x83])
+
+
+def test_hid_uses_the_kernel_hidraw_backend():
+    """pip's `hid` module talks libusb (steals the device from the kernel); we must use hidraw."""
+    from luxwave.drivers._hid import hid
+    assert b"libusb_init" not in open(hid.__file__, "rb").read()

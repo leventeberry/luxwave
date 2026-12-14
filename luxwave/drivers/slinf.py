@@ -7,7 +7,7 @@ From L-Connect captures (docs/sl-infinity.md):
 """
 import time
 
-import hid
+from ._hid import hid
 
 from .base import Device, Setting, State, cap460
 
