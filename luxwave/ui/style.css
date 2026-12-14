@@ -1,0 +1,123 @@
+window, .background {
+  background-color: #0d0e12;
+}
+
+.sidebar-pane, .navigation-sidebar {
+  background-color: #111218;
+}
+
+.hero-title {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+}
+
+.hero-sub {
+  opacity: 0.65;
+}
+
+.section-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  opacity: 0.55;
+  margin-top: 18px;
+}
+
+.effect-tile {
+  padding: 6px;
+  border-radius: 16px;
+  background: #171922;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  transition: all 150ms ease;
+}
+
+.effect-tile:hover {
+  background: #1e2130;
+}
+
+.effect-tile:checked {
+  background: #1e2130;
+  border: 1px solid var(--accent-bg-color);
+  box-shadow: 0 0 18px alpha(var(--accent-bg-color), 0.45);
+}
+
+.effect-tile label {
+  font-weight: 600;
+  margin-top: 4px;
+}
+
+.swatch {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.12);
+}
+
+.swatch:hover {
+  border-color: rgba(255, 255, 255, 0.6);
+}
+
+.card-panel {
+  background: #151720;
+  border-radius: 18px;
+  padding: 14px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 190, 60, 0.18);
+  color: #ffc24a;
+}
+
+.badge.verified {
+  background: rgba(80, 220, 140, 0.15);
+  color: #5fe39a;
+}
+
+.glow-button {
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 8px 18px;
+}
+
+.slot {
+  min-width: 42px;
+  min-height: 42px;
+  padding: 0;
+  border-radius: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.10);
+}
+
+.slot.selected {
+  border: 3px solid #ffffff;
+  box-shadow: 0 0 14px alpha(#ffffff, 0.35);
+}
+
+.effect-tile.coming-soon {
+  opacity: 0.45;
+}
+
+.pill-soon, .pill-some {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(10, 10, 14, 0.85);
+  color: #ffffff;
+}
+
+.pill-some {
+  color: #ffc24a;
+}
+
+.badge.custom {
+  background: rgba(120, 160, 255, 0.18);
+  color: #9db8ff;
+}

@@ -1,0 +1,652 @@
+"""Luxwave main window (GTK4 + libadwaita)."""
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+gi.require_version("Gdk", "4.0")
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
+
+from .. import APP_ID, APP_NAME, report  # noqa: E402
+from ..detect import scan, start_bridge  # noqa: E402
+from ..drivers.base import EFFECTS, State  # noqa: E402
+from ..state import Store  # noqa: E402
+from ..worker import Worker  # noqa: E402
+from . import preview  # noqa: E402
+
+HERE = os.path.dirname(__file__)
+ROOT = os.path.dirname(os.path.dirname(HERE))
+PRESETS = ["#ff0000", "#ff5a00", "#ffc800", "#00ff00", "#00ffc8", "#00b4ff", "#0000ff", "#8c00ff", "#ff00c8", "#ffffff"]
+UNIT = os.path.expanduser("~/.config/systemd/user/luxwave-apply.service")
+ALL = "__all__"
+
+
+def rgba_hex(rgba):
+    return "#{:02x}{:02x}{:02x}".format(*(round(c * 255) for c in (rgba.red, rgba.green, rgba.blue)))
+
+
+def hex_rgba(h):
+    c = Gdk.RGBA()
+    c.parse(h)
+    return c
+
+
+class Preview(Gtk.DrawingArea):
+    """Animated effect swatch. getter() -> (effect, colors_rgb, speed, brightness)."""
+
+    def __init__(self, getter, height, radius=14):
+        super().__init__(content_height=height, hexpand=True)
+        self.getter, self.radius = getter, radius
+        self.set_draw_func(self._draw)
+        self.add_tick_callback(lambda *_: (self.queue_draw(), True)[1])
+
+    def _draw(self, _area, cr, w, h):
+        effect, colors, speed, bri = self.getter()
+        preview.draw(cr, w, h, time.monotonic(), effect, colors, speed, bri, self.radius)
+
+
+class Window(Adw.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title=APP_NAME, default_width=1080, default_height=760)
+        self.store = Store()
+        self.worker = Worker(self._worker_result)
+        self.devices, self.unsupported, self.board = [], [], {}
+        self.native, self.bridged, self.bridge, self.bridge_state = [], [], None, "loading"
+        self.current = ALL
+        self._apply_timer = 0
+        self._building = False
+        self.css = Gtk.CssProvider()
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), self.css,
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
+
+        self.toasts = Adw.ToastOverlay()
+        self.split = Adw.NavigationSplitView(min_sidebar_width=270, max_sidebar_width=320)
+        self.toasts.set_child(self.split)
+        self.set_content(self.toasts)
+
+        self._build_sidebar()
+        self.content_page = Adw.NavigationPage(title="Lighting")
+        self.split.set_content(self.content_page)
+
+        self.rescan()
+        threading.Thread(target=self._load_bridge, daemon=True).start()
+        self.connect("close-request", self._on_close)
+        if shutil.which("pgrep") and subprocess.run(["pgrep", "-x", "openrgb"],
+                                                    capture_output=True).returncode == 0:
+            self.toast("OpenRGB is running — close it so both apps don't fight over the lights.")
+
+    # ---------- sidebar ----------
+    def _build_sidebar(self):
+        tv = Adw.ToolbarView()
+        hb = Adw.HeaderBar()
+        title = Gtk.Label(label=APP_NAME, css_classes=["title"])
+        hb.set_title_widget(title)
+        menu = Gio.Menu()
+        menu.append("Rescan hardware", "win.rescan")
+        menu.append("Apply lighting at login", "win.autostart")
+        menu.append("About", "win.about")
+        hb.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu))
+        tv.add_top_bar(hb)
+
+        for name, cb in (("rescan", lambda *_: self.rescan()), ("about", lambda *_: self.about())):
+            a = Gio.SimpleAction.new(name, None)
+            a.connect("activate", cb)
+            self.add_action(a)
+        auto = Gio.SimpleAction.new_stateful("autostart", None, GLib.Variant.new_boolean(os.path.exists(UNIT)))
+        auto.connect("change-state", self.toggle_autostart)
+        self.add_action(auto)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.list = Gtk.ListBox(css_classes=["navigation-sidebar"], vexpand=True)
+        self.list.connect("row-selected", self._row_selected)
+        sc = Gtk.ScrolledWindow(child=self.list, vexpand=True)
+        box.append(sc)
+
+
+        tv.set_content(box)
+        self.split.set_sidebar(Adw.NavigationPage(title=APP_NAME, child=tv))
+
+    def _row(self, key, title, subtitle, icon, badge=None, getter=None):
+        row = Adw.ActionRow(title=title, subtitle=subtitle, activatable=True)
+        row.key = key
+        if getter:
+            dot = Preview(getter, 28, radius=14)
+            dot.set_size_request(28, 28)
+            dot.set_hexpand(False)
+            dot.set_valign(Gtk.Align.CENTER)
+            row.add_prefix(dot)
+        else:
+            row.add_prefix(Gtk.Image(icon_name=icon))
+        if badge:
+            row.add_suffix(Gtk.Label(label=badge[0], css_classes=["badge"] + badge[1:], valign=Gtk.Align.CENTER))
+        return row
+
+    def _load_bridge(self):
+        try:
+            self.bridge, bridged = start_bridge(self.native)
+            GLib.idle_add(self._bridge_ready, bridged, None)
+        except Exception as e:
+            GLib.idle_add(self._bridge_ready, [], str(e))
+
+    def _bridge_ready(self, bridged, err):
+        self.bridged = bridged
+        self.bridge_state = "error" if err else "ready"
+        if err:
+            self.toast(f"OpenRGB devices unavailable: {err}")
+        self.rescan(native=False)
+        return False
+
+    def _on_close(self, *_):
+        self.shutdown()
+        return False
+
+    def shutdown(self):
+        if self.bridge:
+            self.bridge.stop()
+            self.bridge = None
+
+    def rescan(self, native=True):
+        if native:
+            self.native, self.unsupported, self.board = scan()
+        claimed = {d.vidpid for d in self.bridged if d.vidpid}
+        self.devices = self.native + self.bridged
+        unsupported = [u for u in self.unsupported if u.usb.ids not in claimed]
+        seen = {}
+        for d in self.devices:
+            self.store.load_options(d)
+            seen[d.name] = seen.get(d.name, 0) + 1
+            d.default_label = d.name
+        idx = {}
+        for d in self.devices:
+            if seen[d.name] > 1:
+                idx[d.name] = idx.get(d.name, 0) + 1
+                d.default_label = f"{d.name} {idx[d.name]}"
+        self.list.remove_all()
+        self.list.append(self._row(ALL, "All devices", f"{len(self.devices)} connected",
+                                   "view-grid-symbolic", getter=self._getter(None)))
+        for d in self.devices:
+            if self.store.is_custom(d.id):
+                badge = ["custom", "custom"]
+            else:
+                badge = ["verified", "verified"] if d.status == "verified" else ["experimental"]
+            self.list.append(self._row(d.id, self._label(d), d.vendor, d.icon,
+                                       badge, getter=self._getter(d)))
+        if self.bridge_state == "loading":
+            spin = Gtk.Box(spacing=10, margin_start=14, margin_top=8, margin_bottom=8)
+            spin.append(Gtk.Spinner(spinning=True))
+            spin.append(Gtk.Label(label="Looking for keyboards, mice, RAM…", css_classes=["dim-label"]))
+            self.list.append(Gtk.ListBoxRow(child=spin, selectable=False, activatable=False))
+        self.shown_unsupported = unsupported
+        if unsupported:
+            hdr = Gtk.Label(label="NOT SUPPORTED YET", xalign=0, css_classes=["section-title"],
+                            margin_start=12)
+            r = Gtk.ListBoxRow(child=hdr, selectable=False, activatable=False)
+            self.list.append(r)
+            for i, u in enumerate(unsupported):
+                name = u.openrgb_name or f"{u.usb.manufacturer} {u.usb.product}".strip() or u.usb.ids
+                self.list.append(self._row(f"unsupported:{i}", name, u.usb.ids, "dialog-question-symbolic"))
+        self._select(self.current)
+
+    def _select(self, key):
+        row = self.list.get_first_child()
+        first = None
+        while row:
+            k = getattr(row, "key", None)
+            if k and first is None:
+                first = row
+            if k == key:
+                self.list.select_row(row)
+                return
+            row = row.get_next_sibling()
+        if first:
+            self.list.select_row(first)
+
+    def _row_selected(self, _lb, row):
+        if row is None or not hasattr(row, "key"):
+            return
+        self.current = row.key
+        if row.key.startswith("unsupported:"):
+            self._show_unsupported(self.shown_unsupported[int(row.key.split(":")[1])])
+        else:
+            self._show_lighting(None if row.key == ALL else self._device(row.key))
+        self.split.set_show_content(True)
+
+    def _label(self, d):
+        return self.store.label(d.id, getattr(d, "default_label", d.name))
+
+    def _device(self, key):
+        return next((d for d in self.devices if d.id == key), None)
+
+    def _getter(self, device):
+        def get():
+            st = self.store.state_for(device.id if device else None)
+            effect = device.pick_effect(st.effect) if device else st.effect
+            return effect, st.rgb(), st.speed, st.brightness
+        return get
+
+    # ---------- lighting page ----------
+    def _targets(self, device):
+        """All devices page -> devices following the shared look; device page -> that device."""
+        if device is None:
+            return [d for d in self.devices if not self.store.is_custom(d.id)]
+        return [device]
+
+    def _show_lighting(self, device):
+        self._building = True
+        key = device.id if device else None
+        st = self.store.state_for(key)
+        targets = self._targets(device)
+        if device is None:
+            # only effects EVERY device can do; device-only effects live on that device's page
+            effects = [e for e in EFFECTS if all(e in d.effects for d in self.devices)] or ["static", "off"]
+            soon = []
+        else:
+            effects = [e for e in EFFECTS if e in device.effects]
+            soon = [e for e in device.planned if e not in device.effects]
+        max_colors = max([d.max_colors for d in (targets or self.devices)] or [1])
+
+        tv = Adw.ToolbarView()
+        tv.add_top_bar(Adw.HeaderBar(show_title=False))
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8,
+                        margin_top=8, margin_bottom=28, margin_start=28, margin_end=28)
+
+        # hero
+        hero = Preview(self._getter(device), 150, radius=22)
+        outer.append(hero)
+        head = Gtk.Box(spacing=12, margin_top=10)
+        tbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+        title = self._label(device) if device else "All devices"
+        tbox.append(Gtk.Label(label=title, xalign=0, css_classes=["hero-title"]))
+        if device:
+            sub = device.describe()
+        else:
+            sub = "Effects every device can do. Each device's page has its own extra effects."
+        tbox.append(Gtk.Label(label=sub, xalign=0, wrap=True, css_classes=["hero-sub"]))
+        head.append(tbox)
+        ident = Gtk.Button(label="Identify", css_classes=["pill"], valign=Gtk.Align.CENTER,
+                           tooltip_text="Flash white for 2 seconds so you can see which lights this is")
+        ident.connect("clicked", lambda *_: self.identify(targets or self.devices))
+        head.append(ident)
+        outer.append(head)
+
+        # who follows what
+        if device and self.store.is_custom(device.id):
+            bar = Adw.Banner(title="This device has its own look", button_label="Use All devices look",
+                             revealed=True)
+            bar.connect("button-clicked", lambda *_: self._follow_all(device))
+            outer.append(bar)
+        elif device:
+            outer.append(Gtk.Label(label="Following the All devices look — any change here gives it its own look.",
+                                   xalign=0, wrap=True, css_classes=["dim-label"]))
+        elif len(targets) < len(self.devices):
+            custom = [self._label(d) for d in self.devices if self.store.is_custom(d.id)]
+            outer.append(Gtk.Label(label="Not changed from here (own look): " + ", ".join(custom),
+                                   xalign=0, wrap=True, css_classes=["dim-label"]))
+
+        # effects
+        outer.append(Gtk.Label(label="EFFECT", xalign=0, css_classes=["section-title"]))
+        flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
+                           max_children_per_line=6, min_children_per_line=2,
+                           column_spacing=10, row_spacing=10)
+        group = None
+        rank = {e: 0 for e in effects}
+        rank.update({e: 2 for e in soon})
+        for e in effects + soon:
+            label, _, _ = EFFECTS[e]
+            btn = Gtk.ToggleButton(css_classes=["effect-tile"], active=(e == st.effect))
+            if group:
+                btn.set_group(group)
+            group = group or btn
+            inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            ov = Gtk.Overlay()
+            ov.set_child(Preview(lambda e=e: (e, self.store.state_for(key).rgb(),
+                                              self.store.state_for(key).speed, 100), 54, radius=11))
+            pill = None
+            if rank[e] == 2:
+                pill = Gtk.Label(label="COMING SOON", css_classes=["pill-soon"])
+                btn.add_css_class("coming-soon")
+                btn.set_sensitive(False)
+                btn.set_tooltip_text("Being worked on for this device")
+            if pill:
+                pill.set_halign(Gtk.Align.CENTER)
+                pill.set_valign(Gtk.Align.END)
+                pill.set_margin_bottom(5)
+                ov.add_overlay(pill)
+            inner.append(ov)
+            inner.append(Gtk.Label(label=label))
+            btn.set_child(inner)
+            btn.connect("toggled", lambda b, e=e: b.get_active() and self._change(key, effect=e))
+            flow.append(btn)
+        outer.append(flow)
+
+        # colors
+        uses_colors = EFFECTS.get(st.effect, ("", True, True))[1]
+        outer.append(Gtk.Label(label="COLORS" if max_colors > 1 else "COLOR", xalign=0,
+                               css_classes=["section-title"]))
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, css_classes=["card-panel"])
+        panel.set_sensitive(uses_colors)
+        colors = list(st.colors[:max_colors]) or ["#ff0000"]
+        self.slot = min(getattr(self, "slot", 0), len(colors) - 1)
+        crow = Gtk.Box(spacing=10)
+        for i, h in enumerate(colors):
+            b = Gtk.Button(css_classes=["slot"] + (["selected"] if i == self.slot else []),
+                           tooltip_text="Click to select · click again to pick any color")
+            self._paint(b, h)
+            b.connect("clicked", lambda _b, i=i, h=h: self._slot_clicked(key, i, h))
+            crow.append(b)
+        if len(colors) < max_colors:
+            add = Gtk.Button(icon_name="list-add-symbolic", css_classes=["circular", "flat"],
+                             valign=Gtk.Align.CENTER, tooltip_text="Add a color")
+            add.connect("clicked", lambda *_: self._add_color(key, colors))
+            crow.append(add)
+        if len(colors) > 1:
+            rm = Gtk.Button(icon_name="user-trash-symbolic", css_classes=["circular", "flat"],
+                            valign=Gtk.Align.CENTER, tooltip_text="Remove the selected color")
+            rm.connect("clicked", lambda *_: self._remove_color(key, colors))
+            crow.append(rm)
+        hint = ("Presets fill the selected color. Extra colors alternate across fans."
+                if max_colors > 1 else "Pick a preset, or click the color to choose any shade.")
+        crow.append(Gtk.Label(label=hint, css_classes=["dim-label"], wrap=True, xalign=0, hexpand=True))
+        panel.append(crow)
+        prow = Gtk.Box(spacing=8)
+        for h in PRESETS:
+            b = Gtk.Button(css_classes=["swatch"], tooltip_text=h)
+            prov = Gtk.CssProvider()
+            prov.load_from_string(f"button {{ background: {h}; }}")
+            b.get_style_context().add_provider(prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 2)
+            b.connect("clicked", lambda *_, h=h: self._set_color(key, self.slot, h, rebuild=True))
+            prow.append(b)
+        panel.append(prow)
+        if not uses_colors:
+            panel.set_tooltip_text("This effect uses its own colors")
+        outer.append(panel)
+
+        # speed / brightness
+        outer.append(Gtk.Label(label="FEEL", xalign=0, css_classes=["section-title"]))
+        feel = Gtk.ListBox(css_classes=["boxed-list"], selection_mode=Gtk.SelectionMode.NONE)
+        feel.append(self._scale_row("Speed", "Slow → fast", 0, 4, 1, st.speed,
+                                    lambda v: self._change(key, speed=int(round(v)), rebuild=False)))
+        feel.append(self._scale_row("Brightness", "Percent", 5, 100, 5, st.brightness,
+                                    lambda v: self._change(key, brightness=int(v), rebuild=False)))
+        outer.append(feel)
+
+        # device settings
+        if device:
+            outer.append(Gtk.Label(label="DEVICE", xalign=0, css_classes=["section-title"]))
+            dl = Gtk.ListBox(css_classes=["boxed-list"], selection_mode=Gtk.SelectionMode.NONE)
+            name = Adw.EntryRow(title="Name", text=self._label(device),
+                                show_apply_button=True)
+            name.connect("apply", lambda r: self._rename(device, r.get_text()))
+            dl.append(name)
+            for s in device.settings:
+                if s.kind == "int":
+                    row = Adw.SpinRow.new_with_range(s.minimum, s.maximum, 1)
+                    row.set_title(s.label)
+                    row.set_subtitle(s.help)
+                    row.set_value(int(device.options[s.key]))
+                    row.connect("notify::value", lambda r, _p, s=s: self._option(device, s.key, int(r.get_value())))
+                else:
+                    row = Adw.EntryRow(title=s.label, text=str(device.options[s.key]), show_apply_button=True)
+                    row.set_tooltip_text(s.help)
+                    row.connect("apply", lambda r, s=s: self._option(device, s.key, r.get_text().strip()))
+                dl.append(row)
+            info = Adw.ActionRow(title="Hardware", subtitle=f"{device.vendor}  ·  USB {device.usb.ids}")
+            dl.append(info)
+            outer.append(dl)
+
+        clamp = Adw.Clamp(maximum_size=900, child=outer)
+        tv.set_content(Gtk.ScrolledWindow(child=clamp, vexpand=True))
+        self.content_page.set_child(tv)
+        self.content_page.set_title(title)
+        self._update_accent(st)
+        self._building = False
+
+    def _paint(self, widget, h):
+        prov = Gtk.CssProvider()
+        prov.load_from_string(f"button {{ background: {h}; }}")
+        widget.get_style_context().add_provider(prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 2)
+
+    def _slot_clicked(self, key, i, h):
+        if i != self.slot:
+            self.slot = i
+            self._rebuild()
+            return
+        dlg = Gtk.ColorDialog(with_alpha=False, title="Choose a color")
+
+        def done(d, res):
+            try:
+                rgba = d.choose_rgba_finish(res)
+            except GLib.Error:
+                return
+            self._set_color(key, i, rgba_hex(rgba), rebuild=True)
+        dlg.choose_rgba(self, hex_rgba(h), None, done)
+
+    def _add_color(self, key, colors):
+        nxt = next((p for p in PRESETS if p not in colors), "#ffffff")
+        self.slot = len(colors)
+        self._change(key, colors=colors + [nxt], rebuild=False)
+        self._rebuild()
+
+    def _remove_color(self, key, colors):
+        colors = [c for i, c in enumerate(colors) if i != self.slot]
+        self.slot = max(0, self.slot - 1)
+        self._change(key, colors=colors, rebuild=False)
+        self._rebuild()
+
+    def _scale_row(self, title, subtitle, lo, hi, step, value, cb):
+        row = Adw.ActionRow(title=title, subtitle=subtitle)
+        sc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, lo, hi, step)
+        sc.set_value(value)
+        sc.set_hexpand(True)
+        sc.set_size_request(260, -1)
+        sc.set_valign(Gtk.Align.CENTER)
+        sc.connect("value-changed", lambda s: cb(s.get_value()))
+        row.add_suffix(sc)
+        return row
+
+    # ---------- unsupported page ----------
+    def _show_unsupported(self, u):
+        name = u.openrgb_name or f"{u.usb.manufacturer} {u.usb.product}".strip() or u.usb.ids
+        tv = Adw.ToolbarView()
+        tv.add_top_bar(Adw.HeaderBar(show_title=False))
+        page = Adw.StatusPage(icon_name="dialog-question-symbolic", title=name,
+                              description=f"{u.reason}\nUSB ID {u.usb.ids}\n\n"
+                                          "Send us its details and we'll build support. "
+                                          "No serial numbers or personal info are included — "
+                                          "you'll see exactly what is sent first.")
+        btn = Gtk.Button(label="Request support", css_classes=["suggested-action", "pill", "glow-button"],
+                         halign=Gtk.Align.CENTER)
+        btn.connect("clicked", lambda *_: self._request_support(u))
+        page.set_child(btn)
+        tv.set_content(page)
+        self.content_page.set_child(tv)
+        self.content_page.set_title(name)
+
+    def _request_support(self, u):
+        text = report.build(u, self.board)
+        view = Gtk.TextView(editable=False, monospace=True, wrap_mode=Gtk.WrapMode.WORD_CHAR,
+                            top_margin=8, bottom_margin=8, left_margin=8, right_margin=8)
+        view.get_buffer().set_text(text)
+        sc = Gtk.ScrolledWindow(child=view, min_content_height=320, min_content_width=560)
+        dlg = Adw.AlertDialog(heading="Request support",
+                              body="This is everything that will be shared. Nothing is sent until you choose.")
+        dlg.set_extra_child(sc)
+        dlg.add_response("cancel", "Cancel")
+        dlg.add_response("copy", "Copy")
+        dlg.add_response("open", "Open GitHub issue")
+        dlg.set_response_appearance("open", Adw.ResponseAppearance.SUGGESTED)
+
+        def done(d, res):
+            r = d.choose_finish(res)
+            if r == "copy":
+                self.get_clipboard().set(text)
+                self.toast("Copied — paste it into a GitHub issue or message.")
+            elif r == "open":
+                Gtk.UriLauncher.new(report.issue_url(u, text)).launch(self, None, None)
+        dlg.choose(self, None, done)
+
+    # ---------- changes ----------
+    def _change(self, key, rebuild=True, **kw):
+        if self._building:
+            return
+        st = self.store.state_for(key)
+        became_custom = key is not None and not self.store.is_custom(key)
+        for k, v in kw.items():
+            setattr(st, k, v)
+        self.store.set_state(key, st)
+        self.store.save()
+        self._update_accent(st)
+        self._schedule_apply(key)
+        if became_custom:
+            GLib.idle_add(lambda: (self.rescan(native=False), False)[1])   # show the "custom" badge
+        elif rebuild and "effect" in kw:
+            GLib.idle_add(self._rebuild)
+
+    def _set_color(self, key, index, h, rebuild=False):
+        if self._building:
+            return
+        st = self.store.state_for(key)
+        colors = list(st.colors)
+        while len(colors) <= index:
+            colors.append(h)
+        colors[index] = h
+        self._change(key, colors=colors, rebuild=False)
+        if rebuild:
+            GLib.idle_add(self._rebuild)
+
+    def _rebuild(self):
+        dev = None if self.current == ALL else self._device(self.current)
+        if self.current == ALL or dev:
+            self._show_lighting(dev)
+        return False
+
+    def _schedule_apply(self, key):
+        if self._apply_timer:
+            GLib.source_remove(self._apply_timer)
+        self._apply_timer = GLib.timeout_add(350, self._apply_now, key)
+
+    def _apply_now(self, key):
+        self._apply_timer = 0
+        dev = None if key is None else self._device(key)
+        for d in self._targets(dev):
+            self.worker.submit(d, lambda d: d.apply(self.store.state_for(d.id)))
+        return False
+
+    def apply_all(self):
+        for d in self.devices:
+            self.worker.submit(d, lambda d: d.apply(self.store.state_for(d.id)))
+
+    def identify(self, targets):
+        def flash(d):
+            d.identify()
+            time.sleep(2)
+            d.apply(self.store.state_for(d.id))
+        for d in targets:
+            self.worker.submit(d, flash)
+
+    def _rename(self, device, text):
+        self.store.set_label(device.id, text.strip())
+        self.store.save()
+        self.rescan()
+
+    def _option(self, device, key, value):
+        self.store.set_option(device, key, value)
+        self.store.save()
+        self._schedule_apply(device.id)
+
+    def _follow_all(self, device):
+        self.store.clear_custom(device.id)
+        self.store.save()
+        self.worker.submit(device, lambda d: d.apply(self.store.state_for(d.id)))
+        self.rescan()
+
+    def _update_accent(self, st):
+        c = st.colors[0] if st.colors and st.effect not in ("rainbow", "spectrum", "off") else "#a000ff"
+        self.css.load_from_string(f":root {{ --accent-bg-color: {c}; --accent-color: {c}; }}")
+
+    def _worker_result(self, device, err):
+        if err:
+            GLib.idle_add(self.toast, f"{self._label(device)}: {err}")
+
+    def toast(self, text):
+        self.toasts.add_toast(Adw.Toast(title=text, timeout=4))
+        return False
+
+    # ---------- menu ----------
+    def toggle_autostart(self, action, value):
+        on = value.get_boolean()
+        try:
+            if on:
+                os.makedirs(os.path.dirname(UNIT), exist_ok=True)
+                with open(UNIT, "w") as f:
+                    f.write(f"""[Unit]
+Description={APP_NAME}: apply saved lighting
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStartPre=/bin/sleep 3
+WorkingDirectory={ROOT}
+ExecStart={sys.executable} -m luxwave apply
+
+[Install]
+WantedBy=default.target
+""")
+                subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
+                subprocess.run(["systemctl", "--user", "enable", "luxwave-apply.service"], check=True)
+                self.toast("Your lighting will be re-applied at every login.")
+            else:
+                subprocess.run(["systemctl", "--user", "disable", "luxwave-apply.service"])
+                if os.path.exists(UNIT):
+                    os.remove(UNIT)
+                subprocess.run(["systemctl", "--user", "daemon-reload"])
+                self.toast("Lighting will no longer be applied at login.")
+            action.set_state(value)
+        except (OSError, subprocess.CalledProcessError) as e:
+            self.toast(f"Couldn't change login setting: {e}")
+
+    def about(self):
+        Adw.AboutDialog(application_name=APP_NAME, version="0.1",
+                        comments="RGB lighting control for Linux",
+                        developer_name="Luxwave contributors").present(self)
+
+
+class App(Adw.Application):
+    def __init__(self):
+        super().__init__(application_id=APP_ID)
+
+    def do_startup(self):
+        Adw.Application.do_startup(self)
+        import signal
+        for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, self._quit)
+
+    def _quit(self):
+        self.quit()
+        return False
+
+    def do_shutdown(self):
+        win = self.props.active_window
+        if win:
+            win.shutdown()
+        Adw.Application.do_shutdown(self)
+
+    def do_activate(self):
+        Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
+        Gtk.Window.set_default_icon_name(APP_ID)
+        css = Gtk.CssProvider()
+        css.load_from_path(os.path.join(HERE, "style.css"))
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css,
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        win = self.props.active_window or Window(self)
+        win.present()
+
+
+def run():
+    return App().run([])

@@ -1,0 +1,17 @@
+# Luxwave: give the logged-in desktop user access to lighting controllers (no root needed at runtime).
+# Install: sudo cp 60-luxwave.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger
+# Devices handled through OpenRGB also need OpenRGB's own rules (installed with the openrgb package).
+
+# MSI Mystic Light 761 motherboard controller (HID)
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0db0", ATTRS{idProduct}=="0076", TAG+="uaccess"
+
+# Lian Li Uni Hub SL-Infinity (HID)
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0cf2", ATTRS{idProduct}=="a102", TAG+="uaccess"
+
+# Lian Li Galahad II LCD AIO (HID + USB)
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0416", ATTRS{idProduct}=="7395", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTRS{idVendor}=="0416", ATTRS{idProduct}=="7395", TAG+="uaccess"
+
+# Lian Li SL V3 wireless TX / RX (Strimer Wireless; vendor bulk, not HID)
+SUBSYSTEM=="usb", ATTRS{idVendor}=="0416", ATTRS{idProduct}=="8040", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTRS{idVendor}=="0416", ATTRS{idProduct}=="8041", TAG+="uaccess"

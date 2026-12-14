@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.venv/
+captures/*.pcapng
+captures/raw/
+!captures/filtered/
+!captures/filtered/*.pcapng
