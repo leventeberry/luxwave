@@ -150,3 +150,48 @@ def test_layer_names_are_readable():
     for t in list_themes():
         for el in t.data["elements"]:
             assert "{" not in layer_name(el), (t.id, el)
+
+
+def test_pages_fit_a_small_window_and_scroll(window, fresh_state):
+    from gi.repository import Gtk
+    W, win = window
+    win.add_css_class("compact")
+    small = win.get_size_request()[0]
+    try:
+        for key in ["console", W.ALL, W.COOLING] + [d.id for d in win.devices]:
+            win._select(key)
+            page = win.content_page.get_child()
+            assert isinstance(page, Gtk.ScrolledWindow), key
+            assert page.measure(Gtk.Orientation.HORIZONTAL, -1)[0] <= small, key
+            topbar = win.stack.get_parent().get_first_child()
+            assert topbar.measure(Gtk.Orientation.HORIZONTAL, -1)[0] <= small, key
+    finally:
+        win.remove_css_class("compact")
+
+
+def test_wheel_over_a_slider_scrolls_the_page(window, fresh_state):
+    from gi.repository import Gtk
+    W, win = window
+    win._select(W.ALL)
+    found = []
+
+    def walk(w):
+        if isinstance(w, Gtk.Scale):
+            ctrls = w.observe_controllers()
+            found.append([c for c in (ctrls.get_item(i) for i in range(ctrls.get_n_items()))
+                          if isinstance(c, Gtk.EventControllerScroll)])
+        c = w.get_first_child()
+        while c is not None:
+            walk(c)
+            c = c.get_next_sibling()
+    walk(win.content_page.get_child())
+    assert len(found) == 2 and not any(found)            # Speed and Brightness
+
+
+def test_wrap_layout_adds_lines_when_narrow():
+    from gi.repository import Gtk
+    from luxwave.ui import layouts
+    kids = [Gtk.Box(width_request=100, height_request=20) for _ in range(4)]
+    b = layouts.box(layouts.WrapLayout(10, 5), *kids)
+    tall = lambda w: b.measure(Gtk.Orientation.VERTICAL, w)[0]  # noqa: E731
+    assert (tall(430), tall(429), tall(100)) == (20, 45, 95)

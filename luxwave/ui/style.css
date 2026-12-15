@@ -13,6 +13,17 @@ label { font-family: "Space Grotesk", sans-serif; }
 .page { animation: rise 340ms cubic-bezier(.2, .8, .2, 1); }
 .page-late { animation: rise 520ms cubic-bezier(.2, .8, .2, 1); }
 
+.page-body { padding: 26px 40px 30px 40px; }
+
+/* ---------- small windows ---------- */
+.compact .page-body { padding: 18px 16px 24px 16px; }
+.compact .topbar { padding: 10px 12px; }
+.compact .headline { font-size: 30px; }
+.compact .hero-title { font-size: 25px; }
+.compact .screen-frame { padding: 16px; border-radius: 28px; }
+.compact .rail { background: #08090d; }
+.backdrop-host > .sidebar-pane, .backdrop-host > .content-pane { background: none; }
+
 /* ---------- rail (left) ---------- */
 .rail { background: alpha(#08090d, 0.88); border-right: 1px solid alpha(#ffffff, 0.06); padding: 18px 12px; min-width: 236px; }
 .logo { font-size: 18px; font-weight: 700; margin: 4px 8px 22px 8px; }
@@ -122,7 +133,7 @@ button.seg-chip:checked { color: #ffffff; border-color: var(--accent-bg-color); 
 .tile .big-number { font-family: "JetBrains Mono", monospace; font-size: 18px; font-weight: 600; }
 
 /* ---------- device page ---------- */
-.hero { padding: 0; min-height: 250px; }
+.hero { padding: 0; }
 .hero .big-number { font-family: "Space Grotesk", sans-serif; font-size: 28px; }
 button.slot-add { background: none; border: 1px dashed alpha(#ffffff, 0.2); color: #8a91a2; }
 entry.mono { font-family: "JetBrains Mono", monospace; border-radius: 10px; }

@@ -18,7 +18,7 @@ from ..detect import scan, start_bridge  # noqa: E402
 from ..drivers.base import EFFECTS, hex_to_rgb  # noqa: E402
 from ..state import Store  # noqa: E402
 from .. import engine  # noqa: E402
-from . import preview, widgets  # noqa: E402
+from . import layouts, preview, widgets  # noqa: E402
 from .util import copy_into, paint, pick_file  # noqa: E402
 
 HERE = os.path.dirname(__file__)
@@ -78,12 +78,13 @@ class Window(Adw.ApplicationWindow):
         engine.ensure_running()          # the engine owns the hardware; this window only edits settings
         self._errors_seen = {}
         GLib.timeout_add(1500, self._poll_engine)
+        self.set_size_request(380, 320)
         self.devices, self.unsupported, self.board = [], [], {}
         self.native, self.bridged, self.bridge, self.bridge_state = [], [], None, "loading"
         self.lights, self.shown_unsupported = [], []
         self.current = "console"
         self._building = False
-        self._page_n = 0
+        self._page_n, self._shown_key, self._crumb = 0, None, ""
         self.css = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), self.css,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
@@ -94,20 +95,27 @@ class Window(Adw.ApplicationWindow):
         self.backdrop = widgets.Backdrop(self._accent_rgb())
         overlay = Gtk.Overlay()
         overlay.set_child(self.backdrop)
-        body = Gtk.Box(css_classes=["backdrop-host"])
-        overlay.add_overlay(body)
+        self.split = Adw.OverlaySplitView(css_classes=["backdrop-host"], min_sidebar_width=250, max_sidebar_width=250)
+        overlay.add_overlay(self.split)
         self.toasts = Adw.ToastOverlay(child=overlay)
         self.set_content(self.toasts)
 
         self.rail = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["rail"], hexpand=False)
-        self.rail.set_size_request(250, -1)
-        body.append(self.rail)
+        self.split.set_sidebar(self.rail)
         main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
-        body.append(main)
+        self.split.set_content(main)
         main.append(self._build_topbar())
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=220,
                                hexpand=True, vexpand=True)
         main.append(self.stack)
+        # small window: the rail folds away behind a button, and margins and headlines shrink
+        small = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 860sp"))
+        small.add_setter(self.split, "collapsed", True)
+        small.add_setter(self.split, "show-sidebar", False)
+        small.add_setter(self.rail_button, "visible", True)
+        small.connect("apply", lambda *_: (self.add_css_class("compact"), self._set_crumb(self._crumb)))
+        small.connect("unapply", lambda *_: (self.remove_css_class("compact"), self._set_crumb(self._crumb)))
+        self.add_breakpoint(small)
 
         self.rescan()
         threading.Thread(target=self._load_bridge, daemon=True).start()
@@ -137,11 +145,14 @@ class Window(Adw.ApplicationWindow):
 
     def _build_topbar(self):
         bar = Gtk.Box(spacing=10, css_classes=["topbar"])
-        self.crumb = Gtk.Label(css_classes=["crumb"], use_markup=True, xalign=0)
+        self.rail_button = Gtk.Button(icon_name="sidebar-show-symbolic", css_classes=["flat"], visible=False,
+                                      valign=Gtk.Align.CENTER, tooltip_text="Show devices and pages")
+        self.rail_button.connect("clicked", lambda *_: self.split.set_show_sidebar(True))
+        bar.append(self.rail_button)
+        self.crumb = Gtk.Label(css_classes=["crumb"], use_markup=True, xalign=0, ellipsize=3)
         bar.append(self.crumb)
-        self.chips = Gtk.Box(spacing=8, margin_start=14)
+        self.chips = layouts.box(layouts.FitLayout(8), margin_start=14, hexpand=True)
         bar.append(self.chips)
-        bar.append(Gtk.Box(hexpand=True))
         self.page_actions = Gtk.Box(spacing=8)
         bar.append(self.page_actions)
         menu = Gio.Menu()
@@ -158,8 +169,10 @@ class Window(Adw.ApplicationWindow):
 
     def _set_crumb(self, title):
         from gi.repository import GLib as _G
-        here = _G.markup_escape_text(title or "")
-        self.crumb.set_markup(f"Console  /  <span foreground='#e9ecf3'>{here}</span>" if self.current != "console"
+        self._crumb = title or ""
+        here = _G.markup_escape_text(self._crumb)
+        path = "" if self.has_css_class("compact") else "Console  /  "
+        self.crumb.set_markup(f"{path}<span foreground='#e9ecf3'>{here}</span>" if self.current != "console"
                               else "<span foreground='#e9ecf3'>Console</span>")
 
     def _set_actions(self, *buttons):
@@ -169,7 +182,8 @@ class Window(Adw.ApplicationWindow):
             self.page_actions.append(b)
 
     def _button(self, label, cb, primary=False, tooltip=None):
-        b = Gtk.Button(label=label, css_classes=["lux"] + (["primary"] if primary else []), valign=Gtk.Align.CENTER)
+        b = Gtk.Button(child=Gtk.Label(label=label, ellipsize=3), valign=Gtk.Align.CENTER,
+                       css_classes=["lux"] + (["primary"] if primary else []))
         if tooltip:
             b.set_tooltip_text(tooltip)
         b.connect("clicked", lambda *_: cb())
@@ -212,7 +226,8 @@ class Window(Adw.ApplicationWindow):
             inner.append(Gtk.Label(label=tag[0], css_classes=["tag"] + tag[1:], valign=Gtk.Align.CENTER))
         b = Gtk.Button(child=inner, css_classes=["nav-item"] + (["on"] if key == self.current else []))
         b.key = key
-        b.connect("clicked", lambda *_: self._select(key))
+        b.connect("clicked", lambda *_: (self.split.get_collapsed() and self.split.set_show_sidebar(False),
+                                         self._select(key)))
         return b
 
     def _build_rail(self):
@@ -337,21 +352,38 @@ class Window(Adw.ApplicationWindow):
         """Show a page with a short slide-up entrance."""
         self._page_n += 1
         self.content_page.child = widget
+        layouts.wheel_scrolls_page(widget)
         name = f"p{self._page_n}"
         widget.add_css_class("page")
         self.stack.add_named(widget, name)
         old = self.stack.get_visible_child()
+        if self._shown_key == self.current:              # same page, redrawn after a change: stay where we were
+            self._keep_scroll(old, widget)
+        self._shown_key = self.current
         self.stack.set_visible_child_name(name)
         if old is not None and old is not widget:
             GLib.timeout_add(400, lambda: (old.get_parent() is self.stack and self.stack.remove(old), False)[1])
 
-    def _page(self, *children, scroll=True):
-        """A page body with the standard margins."""
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=26, margin_bottom=30,
-                      margin_start=40, margin_end=40)
+    @staticmethod
+    def _keep_scroll(old, new):
+        if not (isinstance(old, Gtk.ScrolledWindow) and isinstance(new, Gtk.ScrolledWindow)):
+            return
+        y = old.get_vadjustment().get_value()
+        if y <= 0:
+            return
+
+        def ready(adj):                                  # the new page gets its height a moment later
+            if adj.get_upper() > adj.get_page_size() > 0:
+                adj.disconnect(handler)
+                adj.set_value(y)
+        handler = new.get_vadjustment().connect("changed", ready)
+
+    def _page(self, *children):
+        """A scrolling page body with the standard margins."""
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, css_classes=["page-body"])
         for c in children:
             box.append(c)
-        return Gtk.ScrolledWindow(child=box, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER) if scroll else box
+        return Gtk.ScrolledWindow(child=box, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
 
     # ---------- console ----------
     def _console_nodes(self):
@@ -388,7 +420,7 @@ class Window(Adw.ApplicationWindow):
         tag = widgets.chip(f"{len(self.lights)} lights / {1 + len(custom)} look{'s' if custom else ''}", "accent")
         tag.set_halign(Gtk.Align.START)
         head.append(tag)
-        title = Gtk.Label(xalign=0, css_classes=["headline"], use_markup=True, margin_top=6)
+        title = Gtk.Label(xalign=0, css_classes=["headline"], use_markup=True, margin_top=6, wrap=True)
         title.set_markup("Every light, <span font_family='serif' style='italic' weight='normal' "
                          f"foreground='{acc}'>in sync.</span>" if not custom else
                          f"Your setup, <span font_family='serif' style='italic' weight='normal' foreground='{acc}'>"
@@ -397,7 +429,7 @@ class Window(Adw.ApplicationWindow):
         what = f"{eff} across {len(self.lights) - len(custom)} lights"
         if custom:
             what += f" · {len(custom)} with their own look"
-        head.append(Gtk.Label(label=what + ". Click a device to open it.", xalign=0, css_classes=["lede"]))
+        head.append(Gtk.Label(label=what + ". Click a device to open it.", xalign=0, css_classes=["lede"], wrap=True))
         self.graph = widgets.NodeGraph(self._select, self._accent_rgb())
         self.graph.nodes = self._console_nodes()
         board = self.board.get("name") or "Your PC"
@@ -405,7 +437,7 @@ class Window(Adw.ApplicationWindow):
         self._console_core()
         self._set_actions(self._button("✦ Sync all", self._sync_all, primary=True,
                                        tooltip="Give every device the All devices look again"))
-        page = self._page(head, self.graph, self._look_dock(), scroll=False)
+        page = self._page(head, self.graph, self._look_dock())
         self._present(page)
         self._set_crumb("Console")
 
@@ -428,7 +460,7 @@ class Window(Adw.ApplicationWindow):
 
     def _look_dock(self):
         """Quick look controls for everything, at the bottom of the console."""
-        dock = Gtk.Box(spacing=14, css_classes=["glass", "dock"])
+        dock = layouts.box(layouts.WrapLayout(14, 12), css_classes=["glass", "dock"])
         dock.append(Gtk.Label(label="LOOK", css_classes=["section-title"], margin_top=0, valign=Gtk.Align.CENTER))
         st = self.store.state_for(None)
         common = [e for e in EFFECTS if self.lights and all(e in d.effects for d in self.lights)] or ["static", "off"]
@@ -447,12 +479,13 @@ class Window(Adw.ApplicationWindow):
             tile.set_child(inner)
             tile.connect("toggled", lambda b, e=e: b.get_active() and self._change(None, effect=e))
             dock.append(tile)
-        dock.append(Gtk.Box(hexpand=True))
+        swatches = layouts.box(layouts.WrapLayout(10), halign=Gtk.Align.END)
+        dock.append(swatches)
         for h in PRESETS:
             b = Gtk.Button(css_classes=["swatch"], tooltip_text=h, valign=Gtk.Align.CENTER)
             paint(b, h)
             b.connect("clicked", lambda *_, h=h: self._set_color(None, 0, h, rebuild=True))
-            dock.append(b)
+            swatches.append(b)
         return dock
 
     def _label(self, d):
@@ -502,15 +535,13 @@ class Window(Adw.ApplicationWindow):
             eff = device.pick_effect(s2.effect) if device else s2.effect
             return eff, (None if device and eff in device.preset_colors else s2.rgb()), s2.speed
         draw = widgets.DeviceHero(self._hero_kind(device), getter, count)
-        overlay = Gtk.Overlay(css_classes=["glass", "hero"])
-        overlay.set_child(draw)
         acc = "#%02x%02x%02x" % tuple(round(c * 255) for c in self._accent_rgb())
-        left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, halign=Gtk.Align.START,
-                       valign=Gtk.Align.START, margin_start=24, margin_top=20)
+        left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_start=24, margin_top=20,
+                       margin_end=16)
         cap = "ALL DEVICES" if device is None else f"LIVE · {device.vendor.upper()}"
         left.append(Gtk.Label(label=cap, xalign=0, css_classes=["section-title"], margin_top=0, ellipsize=3,
                               max_width_chars=40))
-        title = Gtk.Label(xalign=0, css_classes=["hero-title"], use_markup=True)
+        title = Gtk.Label(xalign=0, css_classes=["hero-title"], use_markup=True, wrap=True)
         name = GLib.markup_escape_text(self._label(device) if device else "All devices")
         eff = device.pick_effect(st.effect) if device else st.effect
         mood = self.MOOD.get(eff, "in motion")
@@ -523,9 +554,10 @@ class Window(Adw.ApplicationWindow):
                     (f" (syncs {len(custom)} with their own look)" if custom else ""))
             c = widgets.chip(GLib.markup_escape_text(note), "accent")
             c.set_halign(Gtk.Align.START)
+            c.label.set_ellipsize(3)
             left.append(c)
         elif self.store.is_custom(device.id):
-            row = Gtk.Box(spacing=8)
+            row = layouts.box(layouts.WrapLayout(8))
             row.append(widgets.chip("own look", "accent"))
             row.append(self._button("Use All devices look", lambda: self._follow_all(device)))
             left.append(row)
@@ -534,9 +566,7 @@ class Window(Adw.ApplicationWindow):
             follow.set_halign(Gtk.Align.START)
             follow.set_tooltip_text("Changing something here gives it its own look until you next change All devices")
             left.append(follow)
-        overlay.add_overlay(left)
-        right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, halign=Gtk.Align.END,
-                        valign=Gtk.Align.CENTER, margin_end=28)
+        right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin_end=28)
         stats = []
         if device is not None and device.cooling:
             for _ch, (label, _k, sensor) in device.cooling.items():
@@ -547,8 +577,7 @@ class Window(Adw.ApplicationWindow):
         for cap2, val in stats[:3]:
             right.append(Gtk.Label(label=cap2, xalign=1, css_classes=["section-title"], margin_top=6))
             right.append(Gtk.Label(label=val, xalign=1, css_classes=["big-number"]))
-        overlay.add_overlay(right)
-        return overlay
+        return layouts.box(layouts.HeroLayout(), draw, left, right, css_classes=["glass", "hero"])
 
     def _show_lighting(self, device):
         self._building = True
@@ -598,7 +627,7 @@ class Window(Adw.ApplicationWindow):
         left.append(Gtk.Label(label=f"EFFECT · {len(effects)} {'ON EVERY DEVICE' if device is None else 'ON THIS DEVICE'}",
                               xalign=0, css_classes=["section-title"], margin_top=0))
         flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True, max_children_per_line=6,
-                           min_children_per_line=3, column_spacing=10, row_spacing=10)
+                           min_children_per_line=2, column_spacing=10, row_spacing=10)
         group = None
         for e in effects + soon:
             btn = Gtk.ToggleButton(css_classes=["effect-tile"], active=(e == st.effect))
@@ -645,20 +674,16 @@ class Window(Adw.ApplicationWindow):
         right.set_sensitive(uses_colors)
         if not uses_colors:
             right.set_tooltip_text("This effect uses its own colors")
-        row = Gtk.Box(spacing=16)
-        row.append(left)
-        row.append(right)
-        return row
+        return layouts.box(layouts.ColumnsLayout(820, side=380), left, right)
 
     def _color_panel(self, key, st, max_colors):
         """Hue ring + color slots + quick swatches + hex field."""
         panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, css_classes=["glass"])
-        panel.set_size_request(380, -1)
         colors = list(st.colors[:max_colors]) or ["#ff0000"]
         self.slot = min(getattr(self, "slot", 0), len(colors) - 1)
         panel.append(Gtk.Label(label=f"COLOR · {self.slot + 1} OF {max_colors}" if max_colors > 1 else "COLOR",
                                xalign=0, css_classes=["section-title"], margin_top=0))
-        slots = Gtk.Box(spacing=10)
+        slots = layouts.box(layouts.WrapLayout(10))
         slot_buttons = []
 
         def pick(h, rebuild=False):
@@ -684,9 +709,8 @@ class Window(Adw.ApplicationWindow):
                             tooltip_text="Remove the selected color")
             rm.connect("clicked", lambda *_: self._remove_color(key, colors))
             slots.append(rm)
-        slots.append(Gtk.Box(hexpand=True))
         hexe = Gtk.Entry(text=colors[self.slot].upper(), max_length=7, width_chars=8, css_classes=["mono"],
-                         valign=Gtk.Align.CENTER)
+                         max_width_chars=8, halign=Gtk.Align.END)
 
         def typed(e):
             v = e.get_text().strip()
@@ -796,11 +820,11 @@ class Window(Adw.ApplicationWindow):
             cr.clip()
             vals = flat_values({**stats.values, "hw": engine.read_status().get("sensors", {})})
             state["rend"].draw(cr, side, vals, time.monotonic())
-        area = Gtk.DrawingArea(content_width=size, content_height=size, halign=Gtk.Align.CENTER)
+        area = Gtk.DrawingArea()
         area.set_draw_func(draw)
         area.add_tick_callback(lambda a, _c: (a.queue_draw(), True)[1])
         area.connect("unrealize", lambda *_: state["rend"] and state["rend"].close())
-        return area
+        return layouts.box(layouts.SquareLayout(size, 120), area, halign=Gtk.Align.CENTER)
 
     def _show_screen(self, device):
         from ..themes import get_theme, list_themes
@@ -822,24 +846,22 @@ class Window(Adw.ApplicationWindow):
                 pic.set_autoplay(True)
                 pic.set_loop(True)
             pic.set_content_fit(Gtk.ContentFit.COVER)
-            pic.set_size_request(460, 460)
-            frame.append(pic)
+            frame.append(layouts.box(layouts.SquareLayout(460), pic))
         else:
             lab = Gtk.Label(label="Built-in logo" if mode == "logo" else "Nothing chosen yet", css_classes=["dim"])
-            lab.set_size_request(460, 460)
-            frame.append(lab)
+            frame.append(layouts.box(layouts.SquareLayout(460), lab))
         leftcol = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         leftcol.append(frame)
-        leftcol.append(Gtk.Label(label="LIVE PREVIEW — what's on your pump right now", xalign=0,
+        leftcol.append(Gtk.Label(label="LIVE PREVIEW — what's on your pump right now", xalign=0, wrap=True,
                                  css_classes=["section-title"]))
 
         # right: headline, mode, themes, settings
         right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, hexpand=True)
-        head = Gtk.Label(xalign=0, css_classes=["headline"], use_markup=True)
+        head = Gtk.Label(xalign=0, css_classes=["headline"], use_markup=True, wrap=True)
         head.set_markup("Your screen, <span font_family='serif' style='italic' weight='normal' "
                         f"foreground='{acc}'>alive.</span>")
         right.append(head)
-        seg = Gtk.Box(spacing=6)
+        seg = layouts.box(layouts.WrapLayout(6))
         group = None
         for key, label in (("theme", "Live theme"), ("media", "Picture / GIF / video"), ("logo", "Logo")):
             b = Gtk.ToggleButton(label=label, css_classes=["seg-chip"], active=(key == mode))
@@ -853,7 +875,7 @@ class Window(Adw.ApplicationWindow):
             themes = list_themes()
             right.append(Gtk.Label(label=f"THEMES · {len(themes)}", xalign=0, css_classes=["section-title"]))
             flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True, max_children_per_line=4,
-                               min_children_per_line=2, column_spacing=12, row_spacing=12)
+                               min_children_per_line=1, column_spacing=12, row_spacing=12)
             for th in themes:
                 card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6,
                                css_classes=["theme-card"] + (["selected"] if th.id == current else []))
@@ -887,7 +909,7 @@ class Window(Adw.ApplicationWindow):
             b = self._button("Choose image, GIF or video…", lambda: self._pick_media(device), primary=True)
             b.set_halign(Gtk.Align.START)
             right.append(b)
-            right.append(Gtk.Label(label="Square pictures look best. GIFs and videos loop.", xalign=0,
+            right.append(Gtk.Label(label="Square pictures look best. GIFs and videos loop.", xalign=0, wrap=True,
                                    css_classes=["dim"]))
         else:
             right.append(Gtk.Label(label="The screen shows its built-in logo.", xalign=0, css_classes=["dim"]))
@@ -901,7 +923,7 @@ class Window(Adw.ApplicationWindow):
             sc.connect("value-changed", lambda s: self._set_screen(device, rebuild=False, brightness=int(s.get_value())))
             settings.attach(sc, 1, 0, 1, 1)
             settings.attach(Gtk.Label(label="Rotation", xalign=0), 0, 1, 1, 1)
-            rots = Gtk.Box(spacing=6)
+            rots = layouts.box(layouts.WrapLayout(6), hexpand=True)
             group = None
             for deg in (0, 90, 180, 270):
                 b = Gtk.ToggleButton(label=f"{deg}°", css_classes=["seg-chip"], active=int(cfg.get("rotation", 0)) == deg)
@@ -912,9 +934,7 @@ class Window(Adw.ApplicationWindow):
                 rots.append(b)
             settings.attach(rots, 1, 1, 1, 1)
             right.append(settings)
-        row = Gtk.Box(spacing=36)
-        row.append(leftcol)
-        row.append(right)
+        row = layouts.box(layouts.ColumnsLayout(800, grow=1, spacing=32), leftcol, right)
         actions = []
         if mode == "theme":
             actions.append(self._button("✎ Edit in Theme studio", lambda: self._edit_theme(device, get_theme(current)),
@@ -998,10 +1018,10 @@ class Window(Adw.ApplicationWindow):
         if getattr(self, "_cool_sel", None) not in keys:
             self._cool_sel = keys[0] if keys else None
         acc = "#%02x%02x%02x" % tuple(round(c * 255) for c in self._accent_rgb())
-        head = Gtk.Label(xalign=0, css_classes=["headline"], use_markup=True)
+        head = Gtk.Label(xalign=0, css_classes=["headline"], use_markup=True, wrap=True)
         head.set_markup("Fans &amp; pump, <span font_family='serif' style='italic' weight='normal' "
                         f"foreground='{acc}'>your curve.</span>")
-        tabs = Gtk.Box(spacing=6, margin_top=6)
+        tabs = layouts.box(layouts.WrapLayout(6), margin_top=6)
         group = None
         sensors = engine.read_status().get("sensors", {})
         several = len({d.id for d, _ch, _l, kind, _s in chans if kind == "fan"}) > 1
@@ -1030,7 +1050,7 @@ class Window(Adw.ApplicationWindow):
         locked = d.status != "verified" and not self._experimental_ok(d)
         if d.status != "verified":
             left.append(self._experimental_banner(d, locked))
-        bar = Gtk.Box(spacing=6, sensitive=not locked)
+        bar = layouts.box(layouts.WrapLayout(6), sensitive=not locked)
         group = None
         for m in cooling.MODES:
             b = Gtk.ToggleButton(label=MODE_LABELS[m].replace(" (default)", ""), css_classes=["seg-chip"], active=m == mode)
@@ -1039,14 +1059,15 @@ class Window(Adw.ApplicationWindow):
             group = group or b
             b.connect("toggled", lambda btn, m=m: btn.get_active() and self._cooling_mode(d, ch, kind, m))
             bar.append(b)
-        bar.append(Gtk.Box(hexpand=True))
         if mode not in ("motherboard", "fixed"):
-            bar.append(Gtk.Label(label="FOLLOWS", css_classes=["section-title"], margin_top=0, valign=Gtk.Align.CENTER))
+            follows = Gtk.Box(spacing=8, halign=Gtk.Align.END)
+            bar.append(follows)
+            follows.append(Gtk.Label(label="FOLLOWS", css_classes=["section-title"], margin_top=0, valign=Gtk.Align.CENTER))
             srcs = list(SOURCE_LABELS)
             dd = Gtk.DropDown(model=Gtk.StringList.new([SOURCE_LABELS[x] for x in srcs]), valign=Gtk.Align.CENTER)
             dd.set_selected(srcs.index(cfg.get("source", "cpu")))
             dd.connect("notify::selected", lambda w, _p: self._set_cooling(d, ch, source=srcs[w.get_selected()]))
-            bar.append(dd)
+            follows.append(dd)
         left.append(bar)
         self.curve = widgets.CurveEditor(lambda change: self._curve_changed(d, ch, kind, change), self._accent_rgb())
         self.curve.floor, self.curve.emergency = floor, cooling.EMERGENCY_C
@@ -1059,7 +1080,6 @@ class Window(Adw.ApplicationWindow):
                               xalign=0, wrap=True, css_classes=["dim", "mono"]))
 
         right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, css_classes=["glass"])
-        right.set_size_request(330, -1)
         right.append(Gtk.Label(label="LIVE", xalign=0, css_classes=["section-title"], margin_top=0))
         self.gauge = widgets.RpmGauge(4000 if kind == "pump" else 2200, self._accent_rgb())
         self.gauge.caption = "RPM"
@@ -1083,13 +1103,9 @@ class Window(Adw.ApplicationWindow):
         if "liquid.temp" in sensors:
             self._cool_tiles["liquid"] = Gtk.Label(xalign=0, css_classes=["mono", "dim"])
             right.append(self._cool_tiles["liquid"])
-        row = Gtk.Box(spacing=16)
-        row.append(left)
-        row.append(right)
+        row = layouts.box(layouts.ColumnsLayout(860, side=330), left, right)
         self._set_actions(self._button("Hand all back to motherboard", self._cooling_release_all))
-        strip = Gtk.ScrolledWindow(child=tabs, vscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True,
-                                   hscrollbar_policy=Gtk.PolicyType.AUTOMATIC)   # many ports with two hubs
-        self._present(self._page(head, strip, row))
+        self._present(self._page(head, tabs, row))
         self._set_crumb("Fans & pump")
         self._update_cooling_live(engine.read_status())
 
@@ -1105,7 +1121,7 @@ class Window(Adw.ApplicationWindow):
                    if locked else "Fans still never go below the safety floor, go to full speed when it's hot, "
                    "and go back to the motherboard when LuxWave stops. Please report how it worked!"))
         box.append(Gtk.Label(label=text, xalign=0, wrap=True, css_classes=["dim"]))
-        row = Gtk.Box(spacing=8)
+        row = layouts.box(layouts.WrapLayout(8))
         if locked:
             row.append(self._button("Turn on experimental fan control", lambda *_: self._set_experimental(d, True),
                                     primary=True))
@@ -1215,7 +1231,7 @@ class Window(Adw.ApplicationWindow):
         view = Gtk.TextView(editable=False, monospace=True, wrap_mode=Gtk.WrapMode.WORD_CHAR,
                             top_margin=8, bottom_margin=8, left_margin=8, right_margin=8)
         view.get_buffer().set_text(text)
-        sc = Gtk.ScrolledWindow(child=view, min_content_height=320, min_content_width=560)
+        sc = Gtk.ScrolledWindow(child=view, min_content_height=320, min_content_width=self._dialog_width(560))
         dlg = Adw.AlertDialog(heading="Request support",
                               body="This is everything that will be shared. Nothing is sent until you choose.")
         dlg.set_extra_child(sc)
@@ -1316,6 +1332,9 @@ class Window(Adw.ApplicationWindow):
         self._errors_seen = dict(errors)
         return True
 
+    def _dialog_width(self, wanted):
+        return max(240, min(wanted, self.get_width() - 100))
+
     def toast(self, text):
         self.toasts.add_toast(Adw.Toast(title=text, timeout=4))
         return False
@@ -1384,7 +1403,7 @@ WantedBy=default.target
         box.append(Gtk.Label(label="What's going on?", xalign=0, css_classes=["heading"]))
         desc = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, top_margin=8, bottom_margin=8,
                             left_margin=8, right_margin=8, css_classes=["card"])
-        box.append(Gtk.ScrolledWindow(child=desc, min_content_height=110, min_content_width=520))
+        box.append(Gtk.ScrolledWindow(child=desc, min_content_height=110, min_content_width=self._dialog_width(520)))
         box.append(Gtk.Label(label="Shared with your message (no serial numbers or personal info):",
                              xalign=0, css_classes=["dim-label", "caption"]))
         box.append(Gtk.Label(label=info, xalign=0, wrap=True, selectable=True, css_classes=["caption"]))

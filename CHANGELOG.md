@@ -8,7 +8,15 @@ When a version ships, "Unreleased" becomes that version and these notes become t
 
 ## [Unreleased]
 
+### Added
+- **The whole app adapts to its window.** Columns stack, buttons and colours wrap, the console map rearranges, and in
+  small windows the sidebar folds away behind a button. Theme studio adapts too.
+
 ### Fixed
+- **Scrolling in tiled or small windows:** pages could be wider than the window, which pushed the scrollbar and window
+  buttons off the edge, and the Console didn't scroll at all. Every page now fits and scrolls.
+- The mouse wheel scrolls the page instead of changing the slider under the pointer, and changing a setting no longer
+  jumps back to the top of the page.
 - **Lightning** no longer just blinks: RAM, keyboards and mice without a real lightning mode used OpenRGB's
   "Flashing". LuxWave now draws real lightning on them — a dark sky, sudden strikes with a flicker and afterglow.
 - **Starlight** on RAM no longer uses "Random Flicker" (its own colours); LuxWave draws soft, independent twinkles

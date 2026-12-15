@@ -14,7 +14,7 @@ from .. import engine  # noqa: E402
 from ..sensors import Stats  # noqa: E402
 from ..themes import Renderer, export_theme, flat_values, save_theme  # noqa: E402
 from ..themes import screens  # noqa: E402
-from . import widgets  # noqa: E402
+from . import layouts, widgets  # noqa: E402
 from .snap import snap  # noqa: E402
 from .util import copy_into, hex_rgba, pick_file, rgba_hex  # noqa: E402
 
@@ -95,38 +95,40 @@ class Editor(Adw.Window):
 
         self._history, self._future = [json.dumps(theme.data)], []
         self.set_default_size(1500, 940)
+        self.set_size_request(570, 560)
 
         # top toolbar: name · add tools · undo/redo · export
-        top = Gtk.Box(spacing=12, css_classes=["topbar"])
+        top = layouts.box(layouts.WrapLayout(24), css_classes=["topbar"])
+        title, tail = Gtk.Box(spacing=12), Gtk.Box(spacing=12, halign=Gtk.Align.END)
         logo = Gtk.Box(spacing=10, css_classes=["logo"], margin_top=0, margin_bottom=0)
         logo.append(Gtk.Box(css_classes=["logo-mark"], valign=Gtk.Align.CENTER))
         logo.append(Gtk.Label(label="Theme studio"))
-        top.append(logo)
+        title.append(logo)
         self.name_chip = widgets.chip(f"{GLib.markup_escape_text(theme.name)} · saved")
-        top.append(self.name_chip)
-        top.append(Gtk.Box(hexpand=True))
+        self.name_chip.label.set_ellipsize(3)
+        title.append(self.name_chip)
+        top.append(title)
         strip = Gtk.Box(spacing=4, css_classes=["toolstrip"])
         for kind in ("text", "gauge", "bar", "circle", "image"):
             b = Gtk.Button(icon_name=ICONS[kind], css_classes=["tool"], tooltip_text=f"Add {KIND_NAMES[kind].lower()}")
             b.connect("clicked", lambda *_, k=kind: self._add(k))
             strip.append(b)
         top.append(strip)
-        top.append(Gtk.Box(hexpand=True))
+        top.append(tail)
         for icon, tip, fn in (("edit-undo-symbolic", "Undo (Ctrl+Z)", self.undo),
                               ("edit-redo-symbolic", "Redo (Ctrl+Shift+Z)", self.redo)):
             b = Gtk.Button(icon_name=icon, css_classes=["tool"], tooltip_text=tip)
             b.connect("clicked", lambda *_, fn=fn: fn())
-            top.append(b)
+            tail.append(b)
         exp = Gtk.Button(label="Export .lxtheme", css_classes=["lux"], valign=Gtk.Align.CENTER,
                          tooltip_text="Save a shareable .lxtheme file")
         exp.connect("clicked", lambda *_: self._export())
-        top.append(exp)
-        top.append(Gtk.WindowControls(side=Gtk.PackType.END, valign=Gtk.Align.CENTER))
+        tail.append(exp)
+        tail.append(Gtk.WindowControls(side=Gtk.PackType.END, valign=Gtk.Align.CENTER))
 
-        body = Gtk.Box(vexpand=True)
+        body = layouts.box(layouts.StudioLayout(), vexpand=True)
         # layers
         left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, css_classes=["side-panel"], hexpand=False)
-        left.set_size_request(270, -1)
         left.append(Gtk.Label(label="LAYERS", xalign=0, css_classes=["section-title"], margin_top=0))
         self.layers = Gtk.ListBox(css_classes=["layers"])
         self.layers.connect("row-selected", self._layer_selected)
@@ -173,11 +175,10 @@ class Editor(Adw.Window):
         self.props = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin_top=4)
         sc = Gtk.ScrolledWindow(child=self.props, hscrollbar_policy=Gtk.PolicyType.NEVER, css_classes=["side-panel"],
                                 hexpand=False, propagate_natural_width=False)
-        sc.set_size_request(350, -1)
         body.append(sc)
 
         # bottom bar: preview on · grid · snap · guides · live on pump
-        bottom = Gtk.Box(spacing=10, css_classes=["bottombar"])
+        bottom = layouts.box(layouts.WrapLayout(10), css_classes=["bottombar"])
         bottom.append(Gtk.Label(label="PREVIEW ON", css_classes=["section-title"], margin_top=0))
         names = [f"{s.name} · {s.inches}\" {s.shape} · {s.w}×{s.h}" for s in screens.SCREENS]
         pick = Gtk.DropDown(model=Gtk.StringList.new(names), tooltip_text="Preview how the theme looks on other AIO screens")
@@ -189,11 +190,12 @@ class Editor(Adw.Window):
             t.connect("toggled", lambda b, key=key: self._set_view(key, b.get_active()))
             bottom.append(t)
         bottom.append(self._view_menu())
-        bottom.append(Gtk.Box(hexpand=True))
-        bottom.append(Gtk.Label(label="Live on pump", css_classes=["mono"]))
+        live = Gtk.Box(spacing=10, halign=Gtk.Align.END)
+        live.append(Gtk.Label(label="Live on pump", css_classes=["mono"]))
+        bottom.append(live)
         self.live = Gtk.Switch(valign=Gtk.Align.CENTER)
         self.live.connect("notify::active", self._toggle_live)
-        bottom.append(self.live)
+        live.append(self.live)
 
         main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         main.append(Gtk.WindowHandle(child=top))

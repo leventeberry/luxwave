@@ -115,10 +115,10 @@ class NodeGraph(Animated):
     nodes: list of dicts {id, title, sub, colors: [(r,g,b)…] or None (= rainbow)}; on_pick(id) when clicked."""
 
     CARD_W, CARD_H = 196, 62
+    WIDE = 760          # below this the cards go in a grid under the PC
 
     def __init__(self, on_pick, accent=(0.62, 0.3, 1.0)):
         super().__init__(hexpand=True, vexpand=True)
-        self.set_size_request(-1, 500)
         self.on_pick, self.accent = on_pick, accent
         self.nodes, self.core = [], {"title": "Your PC", "sub": ""}
         self.hover, self._boxes = None, {}
@@ -140,7 +140,29 @@ class NodeGraph(Animated):
                 return key
         return None
 
+    def do_get_request_mode(self):
+        return Gtk.SizeRequestMode.HEIGHT_FOR_WIDTH
+
+    def do_measure(self, orientation, for_size):
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            return 240, self.WIDE, -1, -1
+        h = 500 if for_size < 0 or for_size >= self.WIDE else self._grid(for_size)[1]
+        return h, h, -1, -1
+
+    def _grid(self, w):
+        """Narrow window: the PC on top, cards in rows below. Returns (boxes, height)."""
+        gap, ch, top = 14, self.CARD_H, 156 + 44
+        cols = max(1, int((w + gap) // (self.CARD_W + gap)))
+        cw = min(300, (w - gap * (cols - 1)) / cols)
+        x0 = (w - cols * cw - (cols - 1) * gap) / 2
+        boxes = {"__core__": (w / 2 - 110, 8, 220, 156)}
+        for i, nd in enumerate(self.nodes):
+            boxes[nd["id"]] = (x0 + (i % cols) * (cw + gap), top + (i // cols) * (ch + gap), cw, ch)
+        return boxes, top + -(-len(self.nodes) // cols) * (ch + gap)
+
     def _layout(self, w, h):
+        if w < self.WIDE:
+            return self._grid(w)[0]
         cw, ch = self.CARD_W, self.CARD_H
         core = (w / 2 - 110, h / 2 - 78, 220, 156)
         left = self.nodes[: (len(self.nodes) + 1) // 2]
@@ -167,6 +189,8 @@ class NodeGraph(Animated):
             left = x < cx
             sx, sy = (cx, cy + chh * (0.3 + 0.4 * (k % 3) / 2)) if left else (cx + cw, cy + chh * (0.3 + 0.4 * (k % 3) / 2))
             ex, ey = (x + bw, y + bh / 2) if left else (x, y + bh / 2)
+            if w < self.WIDE:                        # cards below the PC: come in from above
+                sx, sy, ex, ey = cx + cw / 2, cy + chh, x + bw / 2, y
             mx = (sx + ex) / 2
             hot = self.hover == nd["id"]
             col = nd["colors"][0] if nd.get("colors") else (ar, ag, ab)
@@ -519,13 +543,13 @@ class DeviceHero(Animated):
 
     def __init__(self, kind, getter, count=None):
         super().__init__(hexpand=True)
-        self.set_size_request(-1, 240)
         self.kind, self.getter, self.count = kind, getter, count or [3, 3]
+        self.full = False                           # True: use the whole width (title and stats aren't beside it)
 
     def draw(self, cr, w, h, t):
         effect, colors, speed = self.getter()
         f = lambda pos: led_color(effect, colors, speed, t, pos)  # noqa: E731
-        x0, rw = w * 0.40, w * 0.40                 # the drawing lives between the title (left) and stats (right)
+        x0, rw = (w * 0.08, w * 0.84) if self.full else (w * 0.40, w * 0.40)   # between title and stats
         cr.save()
         cr.translate(x0, 0)
         getattr(self, f"_{self.kind}", self._bar)(cr, rw, h, f)
