@@ -136,7 +136,7 @@ Theme format: [docs/SCREEN-THEMES.md](docs/SCREEN-THEMES.md).
 | Lian Li Galahad II LCD — pump ring (`0416:7395`) | native | **11 hardware effects**, up to 4 colors |
 | Lian Li Galahad II LCD — **pump** | native | **pump speed curves, live RPM, coolant temperature** |
 | Lian Li Galahad II LCD — **480×480 screen** | native | live themes, pictures, GIFs, video |
-| Lian Li Uni Hub SL, AL, SL V2, AL V2 (`0cf2:a100`, `a101`, `a103`–`a105`) | OpenRGB + native | lighting via OpenRGB · **fan control: experimental** (commands from [uni-sync](https://github.com/EightB1ts/uni-sync)) — please report! |
+| Lian Li Uni Hub SL, AL, SL V2, AL V2, SL Redragon, SL-Infinity N (`0cf2:a100`, `a101`, `a103`–`a106`, `5254`) | OpenRGB + native | lighting via OpenRGB · **fan control and RPM: experimental** (protocol from [FanControl.LianLi](https://github.com/lewisgibson/FanControl.LianLi) and [uni-sync](https://github.com/EightB1ts/uni-sync)) — please report! |
 | MSI Mystic Light "761" boards (`0db0:0076`), incl. onboard LEDs | native | hardware effects (tested on MS-7E49) |
 | Keyboards, mice, RAM, GPUs, … | via [OpenRGB](https://openrgb.org) | whatever OpenRGB supports |
 

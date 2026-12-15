@@ -89,7 +89,7 @@ def test_pump_commands_and_status(tmp_path, monkeypatch):
     d._fd = rd
     monkeypatch.setattr(d, "_message", lambda cmd, payload=b"": os.write(
         wr, bytes([0x01, 0x81, 0, 0, 0, 7, 0, 0, 0x0D, 0xD4, 0x01, 0x22, 0x06])))
-    assert d.read_cooling() == {"pump.rpm": 3540, "liquid.temp": 29.0}
+    assert d.read_cooling() == {"pump.rpm": 3540, "liquid.temp": 34.6}       # 0x22 = 34 °C, 6 tenths
     os.close(rd)
     os.close(wr)
     d._fd = None
@@ -113,3 +113,12 @@ def test_custom_curve_uses_the_users_points_with_safety():
     assert cooling.target("fan", cfg, {**COOL, "cpu.temp": 30.0}) == cooling.FAN_FLOOR     # floor still applies
     assert cooling.target("fan", cfg, {**COOL, "cpu.temp": 92.0}) == 100                   # emergency still applies
     assert cooling.points("fan", {"mode": "custom", "points": [[50, 40]]}) == cooling.CURVES["fan"]["balanced"]
+
+
+def test_coolant_decode_matches_the_coolers_screen():
+    # Real 0x7395 replies whose screen showed 21.6 °C and 25.1 °C (FanControl.LianLi protocol notes),
+    # and one read from our own cooler (33.0 °C; the old u16/10 decode said 28.9).
+    assert ga2lcd.parse_status(bytes.fromhex("00000b5e011506")) == {"pump.rpm": 2910, "liquid.temp": 21.6}
+    assert ga2lcd.parse_status(bytes.fromhex("00000dd4011901")) == {"pump.rpm": 3540, "liquid.temp": 25.1}
+    assert ga2lcd.parse_status(bytes.fromhex("00000dd4012100"))["liquid.temp"] == 33.0
+    assert ga2lcd.parse_status(bytes.fromhex("00000dd4002100")) == {"pump.rpm": 3540}   # no reading: no value

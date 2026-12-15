@@ -26,6 +26,14 @@ def _hidraw():
     raise RuntimeError("AIO not found")
 
 
+def parse_status(body):
+    """Pump RPM, and the coolant temperature only when the cooler says it has a reading."""
+    out = {"pump.rpm": int.from_bytes(body[2:4], "big")}
+    if len(body) >= 7 and body[4]:
+        out["liquid.temp"] = body[5] + (body[6] % 10) / 10
+    return out
+
+
 class GalahadLCD(Device):
     driver = "ga2lcd"
     usb_id = (VID, PID)
@@ -49,7 +57,8 @@ class GalahadLCD(Device):
         self._write_report((bytes([0x01, cmd]) + len(payload).to_bytes(4, "big") + payload).ljust(64, b"\0"))
 
     def read_cooling(self):
-        """`01 81` status: reply body bytes 2-3 = pump RPM, 4-5 = coolant temperature x10."""
+        """`01 81` status reply body: 0-1 fan RPM, 2-3 pump RPM, 4 coolant valid flag, 5 coolant whole °C,
+        6 tenths (mod 10). From L-Connect's HandshakeInfo (via FanControl.LianLi's notes), checked on hardware."""
         with self.lock:
             if self._fd is None:
                 self._fd = os.open(_hidraw(), os.O_RDWR)
@@ -62,9 +71,7 @@ class GalahadLCD(Device):
                     continue
                 r = os.read(self._fd, 1024)
                 if r[:2] == b"\x01\x81":
-                    body = r[6:6 + int.from_bytes(r[2:6], "big")]
-                    return {"pump.rpm": int.from_bytes(body[2:4], "big"),
-                            "liquid.temp": int.from_bytes(body[4:6], "big") / 10}
+                    return parse_status(r[6:6 + int.from_bytes(r[2:6], "big")])
         raise RuntimeError("AIO did not answer the status request")
 
     def set_cooling(self, channel, duty):

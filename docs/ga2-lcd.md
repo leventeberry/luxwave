@@ -20,7 +20,7 @@ Every message, in both directions:
 | Message | When | Meaning |
 |---|---|---|
 | `01 81 00000000` | every 1 s | status request |
-| reply `01 81 00000007 00 00 0d d4 01 20 02` | every 1 s | bytes 2–3 = **pump RPM** (`0x0dd4` = 3540); bytes 4–5 = **coolant temperature × 10** (`0x0120` = 28.8 °C, matches L-Connect's Coolant Temp); byte 6 unknown |
+| reply `01 81 00000007 00 00 0d d4 01 20 02` | every 1 s | bytes 0–1 = fan RPM; 2–3 = **pump RPM** (`0x0dd4` = 3540); byte 4 = coolant valid flag; byte 5 = **coolant whole °C** (`0x20` = 32); byte 6 = tenths (mod 10) → 32.2 °C. (Until v0.2.1 we read bytes 4–5 as °C × 10, which was wrong: it pinned every reading near 26–30 °C. Corrected from L-Connect's `HandshakeInfo`, documented by [FanControl.LianLi](https://github.com/lewisgibson/FanControl.LianLi), and checked on hardware: byte 6 ticks through tenths while byte 5 holds.) |
 | `01 8b 00000002 SS DD` | every 1 s | **AIO fan header**: SS = MB-sync flag (seen `00`), DD = duty % from the fan curve (capture `l14`: values match the StdSP curve at the shown CPU temp; earlier guess "CPU temperature" was wrong) |
 | `01 8a 00000002 SS DD` | every 1 s | **pump**: SS = MB-sync flag (`01` = follow motherboard PWM, `00` = L-Connect controls), DD = duty % (PWM(Quiet) ~54–59%, another profile 69%) (capture `l14`) |
 | `01 83 00000013 <19 bytes>` | when the ring setting changes | **ring LED ("Screen LED")** |

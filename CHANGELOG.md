@@ -8,6 +8,17 @@ When a version ships, "Unreleased" becomes that version and these notes become t
 
 ## [Unreleased]
 
+### Fixed
+- **Coolant temperature was wrong** on the Galahad II LCD: LuxWave read it as one number, which kept it near
+  26–30 °C whatever the real temperature (ours read 28.9 °C when the coolant was 33 °C). It now reads whole degrees
+  and tenths, and shows nothing when the cooler has no reading. Curves that follow the coolant now really follow it.
+- Experimental Uni Hub fan control now sends what L-Connect sends: feature reports and the plain duty %
+  (at least 10 % on the V2 hubs), instead of uni-sync's output reports and RPM formula.
+
+### Added
+- Experimental Uni Hubs show **live fan RPM**; added the SL Redragon edition and the SL-Infinity N.
+- Thanks to [FanControl.LianLi](https://github.com/lewisgibson/FanControl.LianLi) for its detailed protocol notes.
+
 ## [0.2.1] — safer fan hand-back, more fan hubs
 
 ### Added
