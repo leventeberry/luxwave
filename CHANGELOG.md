@@ -8,6 +8,8 @@ When a version ships, "Unreleased" becomes that version and these notes become t
 
 ## [Unreleased]
 
+## [0.2.2] — correct coolant temperature
+
 ### Fixed
 - **Coolant temperature was wrong** on the Galahad II LCD: LuxWave read it as one number, which kept it near
   26–30 °C whatever the real temperature (ours read 28.9 °C when the coolant was 33 °C). It now reads whole degrees
@@ -108,7 +110,8 @@ When a version ships, "Unreleased" becomes that version and these notes become t
 - Motherboard and fan hub use Linux's standard HID driver (hidraw) on every distro.
 - 120 automated tests, run on Arch, Ubuntu 24.04, Debian 13 and Fedora for every change.
 
-[Unreleased]: https://github.com/leventeberry/luxwave/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/leventeberry/luxwave/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/leventeberry/luxwave/releases/tag/v0.2.2
 [0.2.1]: https://github.com/leventeberry/luxwave/releases/tag/v0.2.1
 [0.2.0]: https://github.com/leventeberry/luxwave/releases/tag/v0.2.0
 [0.1.1]: https://github.com/leventeberry/luxwave/releases/tag/v0.1.1
