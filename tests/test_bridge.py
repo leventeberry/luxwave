@@ -81,3 +81,28 @@ def test_retries_once_on_a_fresh_connection():
 
 def test_vidpid_lookup_for_non_hid():
     assert br._vidpid_for_location("I2C: /dev/i2c-3") is None
+
+
+def test_no_blinking_stand_ins_soft_effects_instead():
+    """Lightning used to fall back to OpenRGB's "Flashing" (a plain blink) and starlight to "Random Flicker"."""
+    dev, sent = fake_dev()
+    dev.modes += [mode(5, "Flashing"), mode(6, "Random Flicker")]
+    d = br.OpenRGBDevice(dev, None)
+    assert d.soft_effects == ["lightning", "starlight"]            # drawn by LuxWave in Direct mode
+    painted = []
+    dev.set_colors = lambda cols, fast=False: painted.append([(c.red, c.green, c.blue) for c in cols])
+    st = State(effect="lightning", colors=["#4060ff"], speed=4)
+    d.frame(st, 10.0)
+    d.frame(st, 10.03)
+    assert [s for s in sent if s[0] == "data"] == [("data", b"Direct")]   # switch to Direct once, then paint
+    assert len(painted) == 2 and len(painted[0]) == 8
+    d.apply(State(effect="static", colors=["#ffffff"]))
+    d.frame(st, 11.0)
+    assert [s[1] for s in sent if s[0] == "data"][-1] == b"Direct"     # after a hardware look, Direct again
+
+
+def test_real_modes_win_over_soft():
+    dev, _ = fake_dev(name="Huntsman", type="KEYBOARD")
+    dev.modes.append(mode(5, "Starlight", ModeColors.MODE_SPECIFIC, ModeFlags.HAS_MODE_SPECIFIC_COLOR, colors_max=2))
+    d = br.OpenRGBDevice(dev, None)
+    assert "starlight" in d.effects and d.soft_effects == ["lightning"]

@@ -8,6 +8,14 @@ When a version ships, "Unreleased" becomes that version and these notes become t
 
 ## [Unreleased]
 
+### Fixed
+- **Lightning** no longer just blinks: RAM, keyboards and mice without a real lightning mode used OpenRGB's
+  "Flashing". LuxWave now draws real lightning on them — a dark sky, sudden strikes with a flicker and afterglow.
+- **Starlight** on RAM no longer uses "Random Flicker" (its own colours); LuxWave draws soft, independent twinkles
+  in your colours. On the AIO pump ring, Starlight now uses the effect that keeps your colours.
+- Devices without lightning or starlight (like fan hubs) now fall back to a calm look in your colour instead of rainbow.
+- The app's previews of lightning and starlight now show exactly what the LEDs do.
+
 ## [0.2.2] — correct coolant temperature
 
 ### Fixed

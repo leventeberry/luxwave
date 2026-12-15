@@ -15,7 +15,8 @@ from .base import Device, State, cap460
 
 VID, PID = 0x0416, 0x7395
 HW_EFFECT = {"rainbow": 0x01, "spectrum": 0x02, "static": 0x03, "breathing": 0x04, "runway": 0x05, "meteor": 0x06,
-             "ticker": 0x07, "fluctuation": 0x08, "transmit": 0x09, "starlight": 0x0A, "starry": 0x0B}
+             "ticker": 0x07, "fluctuation": 0x08, "transmit": 0x09,
+             "starlight": 0x0B, "starry": 0x0A}   # 0b Static Starry Night (your colours), 0a Colorful (random colours)
 
 
 def _hidraw():

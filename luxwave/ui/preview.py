@@ -250,15 +250,16 @@ def draw(cr, w, h, t, effect, colors, speed=2, brightness=100, radius=14):
         random.seed(int(tt * 12))
         fill_gradient([(i / 10, (1.0, 0.25 + 0.35 * random.random(), 0.0)) for i in range(11)])
     elif effect in ("starlight", "starry"):
+        from ..soft_effects import starlight
         if effect == "starry":                               # one color, like a still night sky
             cols = cols[:1]
-        random.seed(int(tt * 3))
-        for _ in range(14):
-            x, y = random.random() * w, random.random() * h
-            r, g, b = cols[random.randrange(len(cols))]
-            a = 0.5 + 0.5 * math.sin(tt * 3 + x)
-            cr.set_source_rgba(r * k, g * k, b * k, a)
-            cr.arc(x, y, max(2, h / 14), 0, 2 * math.pi)
+        rad = max(2, h / 12)
+        for i in range(16):                                  # same twinkle timing as the real LEDs
+            level, pick = starlight(t, speed, i)
+            x, y = (0.05 + 0.9 * ((i * 0.618) % 1)) * w, (0.15 + 0.7 * ((i * 0.377 + 0.2) % 1)) * h
+            r, g, b = cols[pick % len(cols)]
+            cr.set_source_rgba(r * k, g * k, b * k, level)
+            cr.arc(x, y, rad, 0, 2 * math.pi)
             cr.fill()
     elif effect == "reactive":
         r, g, b = cols[0]
@@ -270,11 +271,14 @@ def draw(cr, w, h, t, effect, colors, speed=2, brightness=100, radius=14):
         cr.set_source(grad)
         cr.paint()
     elif effect == "lightning":
-        random.seed(int(tt * 6))
-        if random.random() > 0.65:
-            r, g, b = cols[0]
-            cr.set_source_rgb(r * k, g * k, b * k)
-            cr.paint()
+        from ..soft_effects import lightning
+        r, g, b = cols[0]
+        n = 24                                               # same strikes as the real LEDs
+        for i in range(n):
+            level, white = lightning(t, speed, i / (n - 1))
+            cr.set_source_rgb(*((c + (1 - c) * white * 0.8) * level * k for c in (r, g, b)))
+            cr.rectangle(w * i / n, 0, w / n + 1, h)
+            cr.fill()
     elif effect in PRESETS or effect in PATTERNS:
         _preset(cr, w, h, tt, effect, cols, k)
     elif effect == "mixing":

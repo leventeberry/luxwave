@@ -17,17 +17,20 @@ from .base import Device, State
 PORT = 6743
 CONF_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "luxwave", "openrgb")
 
-# OpenRGB mode names (lowercase) for each shared effect, best match first.
+# OpenRGB mode names (lowercase) for each shared effect, best match first. Only real matches: a device without
+# a true lightning or starlight mode gets LuxWave's own (SOFT, drawn in its Direct mode), not "Flashing" (a blink).
+SOFT = ["lightning", "starlight"]
+
 MODE_NAMES = {
     "off": ["off"],
     "static": ["static", "direct", "custom"],
     "breathing": ["breathing", "breathing random"],
     "rainbow": ["rainbow wave", "wave", "rainbow", "color wave", "spectrum wave"],
     "spectrum": ["spectrum cycle", "spectrum", "color cycle", "cycle"],
-    "meteor": ["meteor"], "fire": ["fire"], "lightning": ["lightning", "flashing", "flash"],
+    "meteor": ["meteor"], "fire": ["fire"], "lightning": ["lightning"],
     "color_ring": ["color ring"], "runway": ["runway"], "tide": ["tide"], "mixing": ["mixing"],
     "stack": ["stack"], "neon": ["neon"], "tunnel": ["tunnel"], "staggered": ["staggered"],
-    "reactive": ["reactive", "ripple"], "starlight": ["starlight", "random flicker", "twinkle"],
+    "reactive": ["reactive", "ripple"], "starlight": ["starlight", "twinkle"],
     "chase": ["chase", "chase fade", "running"],
 }
 
@@ -135,8 +138,11 @@ class OpenRGBDevice(Device):
         self.effects = [e for e, names in MODE_NAMES.items() if self._find(e)]
         if "static" not in self.effects:
             self.effects.insert(0, "static")
+        self.soft_effects = [e for e in SOFT if e not in self.effects and "direct" in self._modes]
+        self.effects += self.soft_effects
         if "off" not in self.effects:
             self.effects.append("off")
+        self._direct = False
         cmax = max([m.colors_max or 0 for m in orgb_dev.modes] + [1])
         self.max_colors = max(1, min(cmax, 4))
         dtype = getattr(orgb_dev.type, "name", str(orgb_dev.type)).lower()
@@ -169,8 +175,21 @@ class OpenRGBDevice(Device):
     def describe(self):
         return f"{self.kind.capitalize()} · {len(self.dev.leds)} LEDs"
 
+    def frame(self, state: State, t: float):
+        """One frame of a soft effect, painted LED by LED in the device's Direct mode."""
+        from openrgb.utils import RGBColor
+        from .. import soft_effects
+        if not self._direct:
+            self._send(copy.deepcopy(self._modes["direct"]), None)
+            self._direct = True
+        k = state.brightness / 100
+        colors = [tuple(int(c * k) for c in rgb) for rgb in state.led_rgb()]
+        leds = soft_effects.frame(state.effect, t, state.speed, colors, len(self.dev.leds))
+        self.dev.set_colors([RGBColor(*c) for c in leds], fast=True)
+
     def apply(self, state: State):
         from openrgb.utils import ModeColors, ModeFlags, RGBColor
+        self._direct = False
         effect = self.pick_effect(state.effect)
         mode = self._find(effect)
         colors = [RGBColor(*c) for c in state.led_rgb()]

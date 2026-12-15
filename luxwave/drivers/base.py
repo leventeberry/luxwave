@@ -56,8 +56,10 @@ EFFECTS = {
     "blow_up":    ("Blow up", False, True),
 }
 
-# When a synced effect isn't supported, fall back in this order.
+# When a synced effect isn't supported, fall back in this order (calm effects first try a calm look).
 FALLBACK = ["rainbow", "spectrum", "breathing", "static"]
+CLOSEST = {"starlight": ["starry", "breathing"], "starry": ["starlight", "breathing"],
+           "lightning": ["breathing", "static"]}
 
 LED_SUM_LIMIT = 460  # Lian Li's per-LED limit, also safe for everything else
 
@@ -151,7 +153,7 @@ class Device:
     def pick_effect(self, effect):
         if effect in self.effects:
             return effect
-        for e in FALLBACK:
+        for e in CLOSEST.get(effect, []) + FALLBACK:
             if e in self.effects:
                 return e
         return self.effects[0]
